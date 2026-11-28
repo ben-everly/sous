@@ -1,11 +1,16 @@
 import { parseISO } from 'date-fns'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  dayButtonLabel,
   dayLabel,
+  dayNumber,
+  monthYear,
   parseWeek,
   shiftWeek,
   weekHeading,
   weekDates,
+  weekdayLong,
+  weekdayShort,
   weekOf,
   weekRange,
   weekStart,
@@ -158,5 +163,25 @@ describe('weekOf', () => {
     ['9999-12-31', '2026-10-17', '9999-12-25'],
   ])('maps %s under start %s to %s', (day, start, expected) =>
     expect(weekOf(parseISO(day), start)).toBe(expected),
+  )
+})
+
+describe('calendar formatters', () => {
+  const d = parseISO('2026-10-16')
+
+  it('formats each part of a date', () => {
+    expect(monthYear(d)).toBe('October 2026')
+    expect(dayNumber(d)).toBe('16')
+    expect(weekdayShort(d)).toBe('Fri')
+    expect(weekdayLong(d)).toBe('Friday')
+  })
+
+  it.each([
+    [{}, 'Friday, October 16, 2026'],
+    [{ today: true }, 'Today, Friday, October 16, 2026'],
+    [{ selected: true }, 'Friday, October 16, 2026, selected'],
+    [{ today: true, selected: true }, 'Today, Friday, October 16, 2026, selected'],
+  ])('labels a day button with %o as %s', (flags, expected) =>
+    expect(dayButtonLabel(d, flags)).toBe(expected),
   )
 })

@@ -46,6 +46,25 @@ export const weekRange = (dates: string[], today: string) => {
   ).formatRange(a, b)
 }
 
+const monthYearFormat = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' })
+const dayNumberFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric' })
+const dayButtonFormat = new Intl.DateTimeFormat(undefined, {
+  weekday: 'long',
+  month: 'long',
+  day: 'numeric',
+  year: 'numeric',
+})
+
+export const monthYear = (d: Date) => monthYearFormat.format(d)
+export const dayNumber = (d: Date) => dayNumberFormat.format(d)
+export const weekdayShort = (d: Date) => shortWeekday.format(d)
+export const weekdayLong = (d: Date) => longWeekday.format(d)
+
+export const dayButtonLabel = (
+  d: Date,
+  { today, selected }: { today?: boolean; selected?: boolean },
+) => `${today ? 'Today, ' : ''}${dayButtonFormat.format(d)}${selected ? ', selected' : ''}`
+
 export const weekdayName = (date: string) => longWeekday.format(parseISO(date))
 
 const inRange = (start: Date) => start.getFullYear() >= 1 && addDays(start, 6).getFullYear() <= 9999
