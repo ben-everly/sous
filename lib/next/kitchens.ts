@@ -4,7 +4,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { fetchQueryInitialData } from '@supabase-cache-helpers/postgrest-react-query'
 import { reportServerError } from '@/lib/data/report-server-error'
 import { createClient } from '@/lib/supabase/server'
-import { allKitchensQuery } from './queries'
+import { allKitchensQuery } from '@/lib/kitchens/queries'
 
 // One kitchens read per request, shared by every Server Component that needs it; each still
 // dehydrates its own QueryClient, so no boundary re-serializes another's queries.

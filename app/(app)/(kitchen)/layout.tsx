@@ -1,6 +1,6 @@
 import { QueryClient, HydrationBoundary, dehydrate } from '@tanstack/react-query'
 import { CurrentKitchenProvider } from '@/components/kitchens/current-kitchen'
-import { prefetchKitchens } from '@/lib/kitchens/prefetch'
+import { prefetchKitchens } from '@/lib/next/kitchens'
 
 export default async function KitchenLayout({ children }: { children: React.ReactNode }) {
   const queryClient = new QueryClient()
