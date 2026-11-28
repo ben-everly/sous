@@ -24,7 +24,7 @@ module.exports = {
       severity: 'error',
       comment:
         'domain logic stays framework-agnostic so web and a future React Native UI share one core',
-      from: { path: '^lib/', pathNot: [TEST, '^lib/hooks/'] },
+      from: { path: '^lib/', pathNot: [TEST] },
       to: {
         path: '^node_modules/(@types/)?(react|react-dom|next|sonner|react-hook-form|@hookform/resolvers|radix-ui|@radix-ui/[^/]+|lucide-react|cmdk|@tanstack/react-query|@supabase-cache-helpers/postgrest-react-query)/',
       },
@@ -32,9 +32,9 @@ module.exports = {
     {
       name: 'services-not-to-web-glue',
       severity: 'error',
-      comment: 'services must not depend on web-only actions or hooks',
+      comment: 'services must not depend on web-only actions or Next glue',
       from: { path: '^lib/services/' },
-      to: { path: '^lib/(actions|hooks)/' },
+      to: { path: '^lib/(actions|next)/' },
     },
     {
       name: 'components-not-to-services',
