@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { redirectIfAuthed } from '@/lib/auth/gate'
+import { redirectIfAuthed } from '@/lib/next/gate'
 import { GoogleSignInButton } from '@/components/auth/google-sign-in-button'
 import { EmailPasswordSignInForm } from '@/components/auth/email-password-sign-in-form'
 import { LoginNotice } from '@/components/auth/login-notice'

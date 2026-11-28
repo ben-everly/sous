@@ -1,4 +1,4 @@
-import { redirectIfAuthed } from '@/lib/auth/gate'
+import { redirectIfAuthed } from '@/lib/next/gate'
 import { RegisterForm } from '@/components/auth/register-form'
 import { AUTH_PATHS, withNext } from '@/lib/auth/routes'
 
