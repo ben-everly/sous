@@ -8,10 +8,10 @@ const setup = (start: string, today = '2026-10-16') => {
   const go = vi.fn()
   render(
     <WeekPicker start={start} today={today} go={go}>
-      Pick
+      <h1>Pick</h1>
     </WeekPicker>,
   )
-  fireEvent.click(screen.getByRole('button', { name: /Pick/ }))
+  fireEvent.click(screen.getByRole('button', { name: 'Choose week' }))
   return go
 }
 
@@ -23,18 +23,37 @@ describe('WeekPicker', () => {
     expect(screen.getByRole('grid', { name: 'October 2026' })).toBeTruthy()
   })
 
+  it('follows a start change while open', () => {
+    const go = vi.fn()
+    const picker = (start: string) => (
+      <WeekPicker start={start} today="2026-10-16" go={go}>
+        <h1>Pick</h1>
+      </WeekPicker>
+    )
+    const { rerender } = render(picker('2026-10-11'))
+    fireEvent.click(screen.getByRole('button', { name: 'Choose week' }))
+    rerender(picker('2026-09-13'))
+    expect(screen.getByRole('grid', { name: 'September 2026' })).toBeTruthy()
+  })
+
   it('keeps nav focus across a parent re-render', () => {
     const picker = () => (
       <WeekPicker start="2026-10-11" today="2026-10-16" go={vi.fn()}>
-        Pick
+        <h1>Pick</h1>
       </WeekPicker>
     )
     const { rerender } = render(picker())
-    fireEvent.click(screen.getByRole('button', { name: /Pick/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Choose week' }))
     const next = screen.getByRole('button', { name: /next month/i })
     next.focus()
     rerender(picker())
     expect(document.activeElement).toBe(next)
+  })
+
+  it('keeps the trigger out of the heading', () => {
+    setup('2026-10-11')
+    const heading = screen.getByRole('heading', { name: 'Pick' })
+    expect(within(heading).queryByRole('button')).toBeNull()
   })
 
   it('focuses a day of the viewed week on open', () => {

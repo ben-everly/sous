@@ -109,11 +109,12 @@ describe('MealPlanner', () => {
     ['2026-10-11', 'This week'],
     ['2026-10-18', 'Next week'],
     ['2026-10-04', 'Last week'],
-  ])('headlines ?week=%s as %s with its range beside it', (week, heading) => {
+  ])('headlines ?week=%s as %s with its range after it', (week, heading) => {
     mocks.search = `week=${week}`
     render(<MealPlanner />)
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(heading)
-    expect(screen.getByRole('heading', { level: 1 }).nextElementSibling).toHaveTextContent(/^Oct/)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      new RegExp(`^${heading} Oct`),
+    )
   })
 
   it.each(['2026-10-25', '2026-10-14'])('uses the range as the h1 for ?week=%s', (week) => {

@@ -1,6 +1,6 @@
 import { test, expect } from './fixtures'
 
-test.use({ isolatedUser: true })
+test.use({ isolatedUser: true, locale: 'en-US' })
 
 test('plan: a full load renders server-prefetched kitchens without a browser fetch', async ({
   page,
@@ -14,7 +14,7 @@ test('plan: a full load renders server-prefetched kitchens without a browser fet
 
   const html = await (await page.goto('/plan'))!.text()
   expect(html).not.toContain('Loading your kitchens')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('This week')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^This week/)
   await page.waitForLoadState('networkidle')
   expect(fetches).toEqual([])
   expect(errors).toEqual([])
@@ -73,10 +73,10 @@ test('plan: navigate weeks with history, and open a misaligned week', async ({ p
   await page.clock.setFixedTime(now)
   await page.goto('/')
   await page.getByRole('link', { name: 'Plan', exact: true }).click()
-  await expect(heading).toHaveText('This week')
+  await expect(heading).toHaveText(/^This week/)
 
   await page.getByRole('button', { name: 'Next week' }).click()
-  await expect(heading).toHaveText('Next week')
+  await expect(heading).toHaveText(/^Next week/)
   await page
     .getByRole('button', { name: /^Add recipe to / })
     .first()
@@ -86,17 +86,50 @@ test('plan: navigate weeks with history, and open a misaligned week', async ({ p
   await expect(link).toBeVisible()
 
   await page.goBack()
-  await expect(heading).toHaveText('This week')
+  await expect(heading).toHaveText(/^This week/)
   await expect(link).toHaveCount(0)
   await page.goForward()
-  await expect(heading).toHaveText('Next week')
+  await expect(heading).toHaveText(/^Next week/)
   await expect(link).toBeVisible()
 
   await page.reload()
-  await expect(heading).toHaveText('Next week')
+  await expect(heading).toHaveText(/^Next week/)
   await expect(link).toBeVisible()
 
   const wednesday = '2026-03-04'
   await page.goto(`/plan?week=${wednesday}`)
   await expect(page.getByRole('heading', { level: 2 }).first()).toHaveText(/Wednesday/)
+})
+
+test('plan: pick a week from the heading calendar', async ({ page }) => {
+  const heading = page.getByRole('heading', { level: 1 })
+
+  await page.clock.setFixedTime(new Date(2026, 2, 4, 12))
+  await page.goto('/plan')
+  await expect(heading).toHaveText(/^This week/)
+  // force: a real click at the heading's center, which the trigger's overlay must catch.
+  await heading.click({ force: true })
+  await page.getByRole('button', { name: 'Go to the Next Month' }).click()
+  await page.locator('td[data-day="2026-04-15"] button').click()
+
+  await expect(page).toHaveURL(/\?week=2026-04-12$/)
+  await expect(heading).toHaveText(/^Apr 12/)
+  await expect(page.getByRole('grid')).toHaveCount(0)
+})
+
+test('plan: changing week with the picker open keeps focus on the clicked control', async ({
+  page,
+}) => {
+  const heading = page.getByRole('heading', { level: 1 })
+
+  await page.clock.setFixedTime(new Date(2026, 9, 6, 12))
+  await page.goto('/plan')
+  await expect(heading).toHaveText(/^This week/)
+  await page.getByRole('button', { name: 'Choose week' }).click()
+  await expect(page.getByRole('grid')).toBeVisible()
+  await page.getByRole('button', { name: 'Previous week' }).click()
+
+  await expect(heading).toHaveText(/^Last week/)
+  await expect(page.getByRole('grid')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Previous week' })).toBeFocused()
 })

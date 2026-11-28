@@ -4,9 +4,8 @@ import { getDay, parseISO, type Day } from 'date-fns'
 import { ChevronDown } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Week, type CustomComponents } from 'react-day-picker'
-import { Button } from '@/components/ui/button'
 import { Calendar, CalendarDayButton } from '@/components/ui/calendar'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import {
   dayNumber,
@@ -56,21 +55,27 @@ export function WeekPicker({
   children: ReactNode
 }) {
   const [open, setOpen] = useState(false)
+  // Remount on a week change only while open: during the exit animation a remount's
+  // autoFocus would pull focus into the closing popover and drop it on <body>.
+  const [shown, setShown] = useState(start)
+  if (open && shown !== start) setShown(start)
   const dates = weekDates(start).map((d) => parseISO(d))
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button
-          variant="ghost"
-          className="h-auto gap-2 px-2 py-1 text-[length:inherit] font-[inherit]"
+      <PopoverAnchor className="hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50 has-[:focus-visible]:ring-ring/50 relative -my-1 -ml-2 flex items-center gap-2 rounded-md px-2 py-1 transition-all has-[:focus-visible]:ring-[3px]">
+        {children}
+        {/* The overlay stretches the click target over the heading without nesting the control inside it. */}
+        <PopoverTrigger
+          aria-label="Choose week"
+          className="cursor-pointer outline-none after:absolute after:inset-0 after:rounded-md"
         >
-          {children}
-          <ChevronDown />
-        </Button>
-      </PopoverTrigger>
+          <ChevronDown className="size-4" />
+        </PopoverTrigger>
+      </PopoverAnchor>
       <PopoverContent className="w-auto p-0" align="start">
         <Calendar
+          key={shown}
           autoFocus
           mode="multiple"
           selected={dates}
