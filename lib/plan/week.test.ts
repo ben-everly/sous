@@ -1,7 +1,8 @@
 import { parseISO } from 'date-fns'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  dayButtonLabel,
+  fullDate,
+  weekButtonLabel,
   dayLabel,
   dayNumber,
   monthYear,
@@ -176,12 +177,15 @@ describe('calendar formatters', () => {
     expect(weekdayLong(d)).toBe('Friday')
   })
 
+  it('formats a full date', () => expect(fullDate(d)).toBe('Friday, October 16, 2026'))
+
   it.each([
-    [{}, 'Friday, October 16, 2026'],
-    [{ today: true }, 'Today, Friday, October 16, 2026'],
-    [{ selected: true }, 'Friday, October 16, 2026, selected'],
-    [{ today: true, selected: true }, 'Today, Friday, October 16, 2026, selected'],
-  ])('labels a day button with %o as %s', (flags, expected) =>
-    expect(dayButtonLabel(d, flags)).toBe(expected),
+    ['2026-10-11', false, 'This week, Oct 11 – 17'],
+    ['2026-10-11', true, 'This week, Oct 11 – 17, selected'],
+    ['2026-10-14', false, 'Oct 14 – 20'],
+    ['2026-10-25', false, 'Oct 25 – 31'],
+    ['2026-12-27', false, 'Dec 27, 2026 – Jan 2, 2027'],
+  ])('labels week %s (selected %s) as %s', (week, selected, expected) =>
+    expect(weekButtonLabel(week, '2026-10-16', selected).replace(/\s/g, ' ')).toBe(expected),
   )
 })

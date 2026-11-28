@@ -60,10 +60,7 @@ export const dayNumber = (d: Date) => dayNumberFormat.format(d)
 export const weekdayShort = (d: Date) => shortWeekday.format(d)
 export const weekdayLong = (d: Date) => longWeekday.format(d)
 
-export const dayButtonLabel = (
-  d: Date,
-  { today, selected }: { today?: boolean; selected?: boolean },
-) => `${today ? 'Today, ' : ''}${dayButtonFormat.format(d)}${selected ? ', selected' : ''}`
+export const fullDate = (d: Date) => dayButtonFormat.format(d)
 
 export const weekdayName = (date: string) => longWeekday.format(parseISO(date))
 
@@ -102,3 +99,8 @@ export const weekHeading = (start: string, today: string, firstDay?: Day) => {
   const base = weekStart(today, firstDay)
   return HEADINGS.find(([n]) => shiftWeek(base, n) === start)?.[1] ?? null
 }
+
+export const weekButtonLabel = (week: string, today: string, selected?: boolean) =>
+  [weekHeading(week, today), weekRange(weekDates(week), today), selected && 'selected']
+    .filter(Boolean)
+    .join(', ')
