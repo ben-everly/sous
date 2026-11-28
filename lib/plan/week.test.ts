@@ -1,3 +1,4 @@
+import { parseISO } from 'date-fns'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   dayLabel,
@@ -5,6 +6,7 @@ import {
   shiftWeek,
   weekHeading,
   weekDates,
+  weekOf,
   weekRange,
   weekStart,
 } from './week'
@@ -141,4 +143,20 @@ describe('shiftWeek', () => {
     expect(shiftWeek('0001-01-08', -1)).toBe('0001-01-01')
     expect(shiftWeek('9999-12-18', 1)).toBe('9999-12-25')
   })
+})
+
+describe('weekOf', () => {
+  it.each([
+    ['2026-10-14', '2026-10-11', '2026-10-11'],
+    ['2026-10-20', '2026-10-21', '2026-10-14'],
+    ['2026-10-21', '2026-10-21', '2026-10-21'],
+    ['2027-01-01', '2026-10-11', '2026-12-27'],
+    ['2026-02-28', '2026-10-11', '2026-02-22'],
+    ['0001-01-01', '2026-10-11', null],
+    ['0001-01-01', '2026-10-12', '0001-01-01'],
+    ['9999-12-31', '2026-10-11', null],
+    ['9999-12-31', '2026-10-17', '9999-12-25'],
+  ])('maps %s under start %s to %s', (day, start, expected) =>
+    expect(weekOf(parseISO(day), start)).toBe(expected),
+  )
 })

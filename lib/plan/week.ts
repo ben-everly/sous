@@ -1,4 +1,4 @@
-import { addDays, formatISO, isValid, parseISO, startOfWeek, type Day } from 'date-fns'
+import { addDays, formatISO, getDay, isValid, parseISO, startOfWeek, type Day } from 'date-fns'
 import type { Database } from '@/types/database.types'
 
 export type MealType = Database['public']['Enums']['meal_type']
@@ -59,6 +59,11 @@ export const parseWeek = (param: string | null) => {
 
 export const weekStart = (today: string, firstDay: Day = firstDayOfWeek()) =>
   iso(startOfWeek(parseISO(today), { weekStartsOn: firstDay }))
+
+export const weekOf = (day: Date, start: string) => {
+  const d = startOfWeek(day, { weekStartsOn: getDay(parseISO(start)) as Day })
+  return inRange(d) ? iso(d) : null
+}
 
 export const weekDates = (start: string) =>
   Array.from({ length: 7 }, (_, i) => iso(addDays(parseISO(start), i)))
