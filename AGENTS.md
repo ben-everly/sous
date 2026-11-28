@@ -44,6 +44,8 @@ This document serves as the core set of instructions and architectural rules for
 - **Client Components**: Keep `"use client"` at the lowest practical level — a data/interactivity leaf, not a whole page.
 - **Domain logic lives apart from the UI**: business rules, validation (Zod schemas), and contracts go in `lib/`; components stay thin — call that layer and render.
 - **Import layering**: enforced by `.dependency-cruiser.cjs` (`npm run lint:arch`); that config is the source of truth for which layer may import which.
+- **Hooks**: a hook lives with its feature in `components/<feature>/`.
+- **Adapters**: `lib/` is domain code except the web adapters `lib/supabase/` (Supabase clients), `lib/actions/` (Server Actions) and `lib/next/` (Next server glue: auth gate, RSC prefetch). Only these may import React or Next. Framework-bound code that isn't one of these doesn't go in `lib/`.
 - **Guard the client/server boundary**: A module that touches secrets or server-only APIs (`next/headers`, `next/cache`, `createServerClient`) must start with `import 'server-only'`, so an accidental client import fails the build instead of leaking to the browser. Client-exposed config must use a `NEXT_PUBLIC_` prefix (validated in `lib/env.ts`); unprefixed secrets stay server-side.
 - **Styling**: Use strictly Tailwind CSS utility classes and `shadcn/ui` components. Do not create custom `.css` or `.scss` files unless absolutely necessary for a global reset.
 - **Forms**: Build forms with `react-hook-form` + `zodResolver` on the shadcn `Form` primitives — the established house pattern. Don't hand-roll form state or introduce a second forms library.

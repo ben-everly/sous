@@ -7,7 +7,7 @@ import { useMealPlan } from './use-meal-plan'
 import { useCurrentKitchen } from '@/components/kitchens/current-kitchen'
 import { Button } from '@/components/ui/button'
 import { LoadError } from '@/components/load-error'
-import { useToday } from '@/lib/hooks/use-today'
+import { useToday } from './use-today'
 import { useWeek } from './use-week'
 import {
   MEAL_TYPES,

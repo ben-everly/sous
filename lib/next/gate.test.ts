@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { requireAuthedUser, redirectIfAuthed } from './gate'
-import { getUserFrom } from './user'
-import { getClaimsFrom } from './claims'
+import { getUserFrom } from '@/lib/auth/user'
+import { getClaimsFrom } from '@/lib/auth/claims'
 
 vi.mock('next/navigation', () => ({
   redirect: vi.fn((url: string) => {
@@ -9,8 +9,8 @@ vi.mock('next/navigation', () => ({
   }),
 }))
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }))
-vi.mock('./user', () => ({ getUserFrom: vi.fn() }))
-vi.mock('./claims', () => ({ getClaimsFrom: vi.fn() }))
+vi.mock('@/lib/auth/user', () => ({ getUserFrom: vi.fn() }))
+vi.mock('@/lib/auth/claims', () => ({ getClaimsFrom: vi.fn() }))
 
 const asMock = (fn: unknown) => fn as ReturnType<typeof vi.fn>
 

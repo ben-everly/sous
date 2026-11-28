@@ -1,4 +1,4 @@
-import { requireAuthedUser } from '@/lib/auth/gate'
+import { requireAuthedUser } from '@/lib/next/gate'
 import { Providers } from './providers'
 import { AppHeader } from '@/components/layout/app-header'
 

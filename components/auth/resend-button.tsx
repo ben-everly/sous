@@ -5,7 +5,7 @@ import { LoaderCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import type { AuthError } from '@supabase/supabase-js'
 import { authErrorMessage } from '@/lib/auth/auth-errors'
-import { useResendCooldown } from '@/lib/hooks/use-resend-cooldown'
+import { useResendCooldown } from '@/components/auth/use-resend-cooldown'
 import { Button } from '@/components/ui/button'
 
 export function ResendButton({

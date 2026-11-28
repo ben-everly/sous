@@ -1,4 +1,4 @@
-import { redirectIfAuthed } from '@/lib/auth/gate'
+import { redirectIfAuthed } from '@/lib/next/gate'
 import { ForgotPasswordForm } from '@/components/auth/forgot-password-form'
 import { isForgotPasswordError } from '@/lib/auth/forgot-password-errors'
 

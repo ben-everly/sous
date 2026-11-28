@@ -10,7 +10,7 @@ import { authErrorMessage } from '@/lib/auth/auth-errors'
 import { isLoginError } from '@/lib/auth/login-errors'
 import { AUTH_PATHS, withNext } from '@/lib/auth/routes'
 import { sameOriginPath } from '@/lib/auth/same-origin-path'
-import { useNavigatingSubmit } from '@/lib/hooks/use-navigating-submit'
+import { useNavigatingSubmit } from '@/components/auth/use-navigating-submit'
 import { Input } from '@/components/ui/input'
 import { SubmitButton } from '@/components/ui/submit-button'
 import {

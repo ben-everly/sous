@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { queryStatus } from '@/lib/data/query-status'
-import { useDebouncedValue } from '@/lib/hooks/use-debounced-value'
+import { useDebouncedValue } from '@/components/plan/use-debounced-value'
 import { searchRecipesQuery } from '@/lib/recipes/queries'
 import { createClient } from '@/lib/supabase/client'
 

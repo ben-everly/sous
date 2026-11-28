@@ -1,4 +1,4 @@
-import { redirectIfAuthed } from '@/lib/auth/gate'
+import { redirectIfAuthed } from '@/lib/next/gate'
 import { ResendConfirmationForm } from '@/components/auth/resend-confirmation-form'
 
 export default async function ResendConfirmationPage() {
