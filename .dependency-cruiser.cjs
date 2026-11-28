@@ -1,5 +1,10 @@
 const TEST = '(^test/|[.]test[.]tsx?$|(^|/)__mocks__/|^vitest[.]setup[.]ts$)'
 const PROVIDERS = '^app/\\(app\\)/providers\\.tsx$'
+const WEB_FRAMEWORK =
+  'react|react-dom|next|@tanstack/react-query|@supabase-cache-helpers/postgrest-react-query'
+const UI_LIBS =
+  'sonner|react-hook-form|@hookform/resolvers|radix-ui|@radix-ui/[^/]+|lucide-react|cmdk'
+const pkgs = (names) => `^node_modules/(@types/)?(${names})/`
 
 module.exports = {
   allowedSeverity: 'error',
@@ -23,11 +28,16 @@ module.exports = {
       name: 'domain-not-to-ui-framework',
       severity: 'error',
       comment:
-        'domain logic stays framework-agnostic so web and a future React Native UI share one core',
-      from: { path: '^lib/', pathNot: [TEST] },
-      to: {
-        path: '^node_modules/(@types/)?(react|react-dom|next|sonner|react-hook-form|@hookform/resolvers|radix-ui|@radix-ui/[^/]+|lucide-react|cmdk|@tanstack/react-query|@supabase-cache-helpers/postgrest-react-query)/',
-      },
+        'domain logic stays framework-agnostic so web and a future React Native UI share one core; lib/supabase, lib/actions and lib/next are the web adapters',
+      from: { path: '^lib/', pathNot: [TEST, '^lib/(supabase|actions|next)/'] },
+      to: { path: pkgs(`${WEB_FRAMEWORK}|${UI_LIBS}`) },
+    },
+    {
+      name: 'adapters-not-to-ui',
+      severity: 'error',
+      comment: 'web adapters may use React and Next, not UI component libraries',
+      from: { path: '^lib/(supabase|actions|next)/', pathNot: TEST },
+      to: { path: pkgs(UI_LIBS) },
     },
     {
       name: 'services-not-to-web-glue',

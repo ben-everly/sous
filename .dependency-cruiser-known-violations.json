@@ -44,39 +44,6 @@
     }
   },
   {
-    "type": "dependency",
-    "from": "lib/supabase/proxy.ts",
-    "to": "node_modules/next/server.d.ts",
-    "unresolvedTo": "next/server",
-    "dependencyTypes": ["npm", "import"],
-    "rule": {
-      "severity": "error",
-      "name": "domain-not-to-ui-framework"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "lib/supabase/server.ts",
-    "to": "node_modules/next/headers.d.ts",
-    "unresolvedTo": "next/headers",
-    "dependencyTypes": ["npm", "import"],
-    "rule": {
-      "severity": "error",
-      "name": "domain-not-to-ui-framework"
-    }
-  },
-  {
-    "type": "dependency",
-    "from": "lib/supabase/server.ts",
-    "to": "node_modules/react/index.js",
-    "unresolvedTo": "react",
-    "dependencyTypes": ["npm", "import"],
-    "rule": {
-      "severity": "error",
-      "name": "domain-not-to-ui-framework"
-    }
-  },
-  {
     "type": "cycle",
     "from": "scripts/myplate/capture/archive.ts",
     "to": "scripts/myplate/capture/manifest.ts",
