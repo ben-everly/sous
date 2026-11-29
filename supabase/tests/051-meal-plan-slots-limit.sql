@@ -32,7 +32,7 @@ delete from public.meal_plan_slots where ctid in (
 );
 set local session_replication_role = origin;
 
-select plan(8);
+select plan(9);
 
 select is(
   (select count(*) from public.meal_plan_slots where kitchen_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),
@@ -79,6 +79,13 @@ select lives_ok(
     values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '2100-01-01', 'dinner', 'cccccccc-cccc-cccc-cccc-cccccccccccc')
     on conflict (kitchen_id, date, meal_type, recipe_id) do nothing$$,
   'Re-adding an existing slot with ON CONFLICT DO NOTHING succeeds at the cap'
+);
+select throws_ok(
+  $$update public.meal_plan_slots set date = '2200-01-01'
+    where kitchen_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and date = '2000-01-02' and meal_type = 'dinner'$$,
+  'SC003',
+  'a day holds at most 100 meal plan slots',
+  'Alice moving a slot onto a full day fails'
 );
 select is(
   (select count(*) from public.meal_plan_slots where kitchen_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),

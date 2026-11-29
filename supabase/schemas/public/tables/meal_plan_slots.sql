@@ -48,6 +48,14 @@ CREATE POLICY "meal_plan_slots_insert_own" ON "public"."meal_plan_slots"
   WITH CHECK ((kitchen_id IN ( SELECT live_kitchens.id
    FROM public.live_kitchens)));
 
+CREATE POLICY "meal_plan_slots_update_own" ON "public"."meal_plan_slots"
+  FOR UPDATE
+  TO "authenticated"
+  USING ((kitchen_id IN ( SELECT live_kitchens.id
+   FROM public.live_kitchens)))
+  WITH CHECK ((kitchen_id IN ( SELECT live_kitchens.id
+   FROM public.live_kitchens)));
+
 CREATE POLICY "meal_plan_slots_select_own" ON "public"."meal_plan_slots"
   FOR SELECT
   TO "authenticated"
@@ -57,3 +65,5 @@ CREATE POLICY "meal_plan_slots_select_own" ON "public"."meal_plan_slots"
 REVOKE ALL ON TABLE "public"."meal_plan_slots" FROM "authenticated";
 
 GRANT DELETE, INSERT, SELECT ON TABLE "public"."meal_plan_slots" TO "authenticated";
+
+GRANT UPDATE (date, meal_type) ON TABLE "public"."meal_plan_slots" TO "authenticated";

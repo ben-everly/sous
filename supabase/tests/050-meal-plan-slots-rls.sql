@@ -22,7 +22,7 @@ select 'zz-mps-lim-' || lpad(i::text, 2, '0'), 'Zzmps Lim ' || i,
   '[{"name": null, "items": ["x"]}]'::jsonb, '[{"name": null, "steps": ["x"]}]'::jsonb
 from generate_series(1, 34) i;
 
-select plan(38);
+select plan(45);
 
 select ok(
   (select relrowsecurity from pg_class where oid = 'public.meal_plan_slots'::regclass),
@@ -74,11 +74,42 @@ select ok(
   'Client-supplied created_at and updated_at are overwritten'
 );
 
+reset role;
+set local session_replication_role = replica;
+update public.meal_plan_slots set updated_at = '2000-01-01' where date = current_date + 2;
+set local session_replication_role = origin;
+set local role authenticated;
+
+select lives_ok(
+  $$update public.meal_plan_slots set date = current_date + 5, meal_type = 'lunch' where date = current_date + 2$$,
+  'Alice can move her slot to another date and meal'
+);
+select is(
+  (select count(*) from public.meal_plan_slots where date = current_date + 5 and meal_type = 'lunch'),
+  1::bigint,
+  'The move persists'
+);
+select ok(
+  (select updated_at > now() - interval '1 minute' from public.meal_plan_slots where date = current_date + 5),
+  'A move advances updated_at'
+);
 select throws_ok(
-  $$update public.meal_plan_slots set meal_type = 'lunch' where date = current_date + 2$$,
+  $$update public.meal_plan_slots set kitchen_id = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb' where date = current_date + 5$$,
   '42501',
   null,
-  'Alice cannot update a slot'
+  'Alice cannot update kitchen_id'
+);
+select throws_ok(
+  $$update public.meal_plan_slots set recipe_id = 'dddddddd-dddd-dddd-dddd-dddddddddddd' where date = current_date + 5$$,
+  '42501',
+  null,
+  'Alice cannot update recipe_id'
+);
+select throws_ok(
+  $$update public.meal_plan_slots set date = current_date + 1, meal_type = 'dinner' where date = current_date + 5$$,
+  '23505',
+  null,
+  'Moving into a meal that already holds the recipe fails'
 );
 
 select set_config(
@@ -88,6 +119,8 @@ select set_config(
 );
 
 select is((select count(*) from public.meal_plan_slots), 0::bigint, 'Bob sees none of Alice''s slots');
+with u as (update public.meal_plan_slots set meal_type = 'lunch' returning 1)
+select is((select count(*) from u), 0::bigint, 'Bob updating Alice''s slots affects zero rows');
 select throws_ok(
   $$insert into public.meal_plan_slots (kitchen_id, date, meal_type, recipe_id)
     values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', current_date + 3, 'lunch', 'cccccccc-cccc-cccc-cccc-cccccccccccc')$$,
@@ -105,7 +138,7 @@ select set_config(
 );
 
 select is((select count(*) from public.meal_plan_slots), 3::bigint, 'Bob''s delete left Alice''s slots intact');
-with d as (delete from public.meal_plan_slots where date = current_date + 2 returning 1)
+with d as (delete from public.meal_plan_slots where date = current_date + 5 returning 1)
 select is((select count(*) from d), 1::bigint, 'Alice can delete her own slot');
 
 select isnt_empty(
@@ -113,6 +146,8 @@ select isnt_empty(
   'Alice trashes her kitchen'
 );
 select is((select count(*) from public.meal_plan_slots), 0::bigint, 'A trashed kitchen''s slots are invisible');
+with u as (update public.meal_plan_slots set meal_type = 'lunch' returning 1)
+select is((select count(*) from u), 0::bigint, 'A trashed kitchen''s slots cannot be moved');
 select throws_ok(
   $$insert into public.meal_plan_slots (kitchen_id, date, meal_type, recipe_id)
     values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', current_date + 4, 'lunch', 'cccccccc-cccc-cccc-cccc-cccccccccccc')$$,
