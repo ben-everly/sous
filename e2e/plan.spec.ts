@@ -118,6 +118,60 @@ test('plan: drag a recipe to another meal, persist across reload, undo', async (
   await expect(page).toHaveURL(/\/recipes\/ambrosia$/)
 })
 
+test('plan: a collapsed past day opens while a drag hovers it', async ({ page }) => {
+  const link = page.getByRole('link', { name: 'Ambrosia', exact: true })
+
+  await page.clock.setFixedTime(new Date(2026, 11, 3, 12))
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Plan', exact: true }).click()
+  await page.getByRole('button', { name: 'Add recipe to Thursday dinner' }).click()
+  await page.getByPlaceholder('Search recipes...').fill('ambros')
+  await page.getByRole('option', { name: 'Ambrosia', exact: true }).click()
+  await expect(link).toBeVisible()
+
+  const from = (await link.boundingBox())!
+  const row = (await page.getByRole('button', { name: 'Show Monday' }).boundingBox())!
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(row.x + row.width / 2, row.y + row.height / 2, { steps: 10 })
+  await expect(page.getByRole('button', { name: 'Hide Monday' })).toBeVisible()
+
+  const to = (await page.getByRole('button', { name: 'Add recipe to Monday lunch' }).boundingBox())!
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 })
+  await page.mouse.up()
+  const inLunch = page.getByRole('button', {
+    name: 'Remove Ambrosia from Monday lunch',
+    exact: true,
+  })
+  await expect(inLunch).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Hide Monday' })).toBeVisible()
+
+  // A day opened only by hovering folds again once the drop lands elsewhere.
+  // A drag can't start while the last drop is still animating.
+  await expect(page.locator('[data-dnd-overlay]')).toBeEmpty()
+  const back = (await link.boundingBox())!
+  const tuesday = (await page.getByRole('button', { name: 'Show Tuesday' }).boundingBox())!
+  await page.mouse.move(back.x + back.width / 2, back.y + back.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(tuesday.x + tuesday.width / 2, tuesday.y + tuesday.height / 2, {
+    steps: 10,
+  })
+  await expect(page.getByRole('button', { name: 'Hide Tuesday' })).toBeVisible()
+  const thursday = page.getByRole('button', { name: 'Add recipe to Thursday lunch' })
+  const t = (await thursday.boundingBox())!
+  await page.mouse.move(t.x + t.width / 2, t.y + t.height / 2, { steps: 10 })
+  await page.mouse.up()
+  await expect(
+    page.getByRole('button', { name: 'Remove Ambrosia from Thursday lunch', exact: true }),
+  ).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Show Tuesday' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Hide Monday' })).toBeVisible()
+
+  await page.reload()
+  await page.getByRole('button', { name: 'Show Monday' }).click()
+  await expect(inLunch).toHaveCount(0)
+})
+
 test('plan: navigate weeks with history, and open a misaligned week', async ({ page }) => {
   const now = new Date()
   const link = page.getByRole('link', { name: 'Ambrosia', exact: true })

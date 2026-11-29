@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Accessibility, defaultPreset } from '@dnd-kit/dom'
 import { moveBlock, REASON } from '@/lib/plan/move'
 import type { Slot } from '@/lib/plan/queries'
-import { mealLabel, type MealType } from '@/lib/plan/week'
+import { mealLabel, weekdayName, type MealType } from '@/lib/plan/week'
 
 type Announcements = NonNullable<
   NonNullable<ConstructorParameters<typeof Accessibility>[1]>['announcements']
@@ -28,6 +28,9 @@ export function dragAnnouncements(week: () => Slot[]): Announcements {
       const slot = slotOf(source?.data)
       const meal = mealOf(target?.data)
       if (!slot) return
+      const { date, collapsed } = (target?.data ?? {}) as { date?: string; collapsed?: boolean }
+      if (collapsed && date)
+        return `${slot.recipes.name} is over ${weekdayName(date)}. Hold to open it.`
       if (!meal) return `${slot.recipes.name} is not over a meal.`
       const block = moveBlock(slot, meal.date, meal.mealType, week())
       return `${slot.recipes.name} is over ${mealLabel(meal.date, meal.mealType)}.${block ? ` ${REASON[block]}.` : ''}`

@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Loader2 } from 'lucide-react'
 import {
   DragDropProvider,
@@ -8,6 +8,7 @@ import {
   KeyboardSensor,
   PointerSensor,
   useDragOperation,
+  useDroppable,
 } from '@dnd-kit/react'
 import { useDragPlugins } from './drag-announcements'
 import { CARD, CardFace, FACE, MealCell } from './meal-cell'
@@ -234,6 +235,49 @@ function ScrollArrow({
   )
 }
 
+const HOVER_OPEN_MS = 500
+
+function FoldedDay({
+  date,
+  names,
+  onOpen,
+  onHoverOpen,
+}: {
+  date: string
+  names: string[]
+  onOpen: () => void
+  onHoverOpen: (date: string) => void
+}) {
+  const { ref, isDropTarget } = useDroppable({
+    id: `${date}:collapsed`,
+    data: { date, collapsed: true },
+  })
+  useEffect(() => {
+    if (!isDropTarget) return
+    const t = setTimeout(() => onHoverOpen(date), HOVER_OPEN_MS)
+    return () => clearTimeout(t)
+  }, [isDropTarget, date, onHoverOpen])
+  return (
+    <section
+      ref={ref}
+      className={cn(DAY, PAST, 'hover:ring-foreground/20 relative items-center gap-4')}
+    >
+      <DateLabel date={date} row />
+      {/* Its ::after stretches over the row, so the date expands it too. */}
+      <button
+        type="button"
+        aria-expanded={false}
+        aria-label={`Show ${weekdayName(date)}`}
+        onClick={onOpen}
+        className="text-muted-foreground min-w-0 flex-1 truncate pr-6 text-left text-sm after:absolute after:inset-0 after:rounded-xl"
+      >
+        {names.length ? names.join(', ') : 'Nothing planned'}
+        <ChevronDown className={cn(TOGGLE, 'p-1')} />
+      </button>
+    </section>
+  )
+}
+
 export function MealPlanner() {
   const today = useToday()
   return today === null ? (
@@ -249,10 +293,17 @@ function Planner({ today }: { today: string }) {
   const { start, go } = useWeek(today)
   const plan = useMealPlan(useCurrentKitchen(), start)
   const [opened, setOpened] = useState<string[]>([])
+  // Days a drag opened by hovering; they fold again when the drag ends, unless dropped into.
+  const [peeked, setPeeked] = useState<string[]>([])
 
   const shownDates = weekDates(plan.week)
   const weekSlots = shownDates.flatMap((d) => MEAL_TYPES.flatMap((m) => plan.slotsFor(d, m)))
   const plugins = useDragPlugins(weekSlots)
+  // Stable: a new function each render would restart FoldedDay's hover timer.
+  const hoverOpen = useCallback(
+    (date: string) => setPeeked((p) => (p.includes(date) ? p : [...p, date])),
+    [],
+  )
   const toggle = (date: string) =>
     setOpened((o) => (o.includes(date) ? o.filter((d) => d !== date) : [...o, date]))
 
@@ -268,10 +319,13 @@ function Planner({ today }: { today: string }) {
           sensors={SENSORS}
           plugins={plugins}
           onDragEnd={({ operation: { source, target }, canceled }) => {
+            setPeeked([])
             if (canceled || !source || !target) return
             const { slot } = source.data as { slot: Slot }
-            const { date, mealType } = target.data as { date: string; mealType: MealType }
-            if (!moveBlock(slot, date, mealType, weekSlots)) plan.move(slot, date, mealType)
+            const { date, mealType } = target.data as { date: string; mealType?: MealType }
+            if (!mealType || moveBlock(slot, date, mealType, weekSlots)) return
+            if (peeked.includes(date)) setOpened((o) => (o.includes(date) ? o : [...o, date]))
+            plan.move(slot, date, mealType)
           }}
         >
           <div
@@ -281,32 +335,17 @@ function Planner({ today }: { today: string }) {
           >
             {shownDates.map((date) => {
               const foldable = date < today && shownDates.includes(today)
-              if (foldable && !opened.includes(date)) {
-                const names = MEAL_TYPES.flatMap((meal) =>
-                  plan.slotsFor(date, meal).map((slot) => slot.recipes.name),
-                )
+              if (foldable && !opened.includes(date) && !peeked.includes(date)) {
                 return (
-                  <section
+                  <FoldedDay
                     key={date}
-                    className={cn(
-                      DAY,
-                      PAST,
-                      'hover:ring-foreground/20 relative items-center gap-4',
+                    date={date}
+                    names={MEAL_TYPES.flatMap((meal) =>
+                      plan.slotsFor(date, meal).map((slot) => slot.recipes.name),
                     )}
-                  >
-                    <DateLabel date={date} row />
-                    {/* Its ::after stretches over the row, so the date expands it too. */}
-                    <button
-                      type="button"
-                      aria-expanded={false}
-                      aria-label={`Show ${weekdayName(date)}`}
-                      onClick={() => toggle(date)}
-                      className="text-muted-foreground min-w-0 flex-1 truncate pr-6 text-left text-sm after:absolute after:inset-0 after:rounded-xl"
-                    >
-                      {names.length ? names.join(', ') : 'Nothing planned'}
-                      <ChevronDown className={cn(TOGGLE, 'p-1')} />
-                    </button>
-                  </section>
+                    onOpen={() => toggle(date)}
+                    onHoverOpen={hoverOpen}
+                  />
                 )
               }
               return (

@@ -72,10 +72,13 @@ describe('dragAnnouncements', () => {
     expect(run(week).dragend(ev(over('2026-01-06', 'dinner')))).toBe('Soup stays in Monday lunch.')
   })
 
-  it.each([
-    ['no target', null],
-    ['non-meal target', { date: '2026-01-06', collapsed: true }],
-  ])('says it left the meals on dragover with %s', (_, target) => {
-    expect(run().dragover(ev(target))).toBe('Soup is not over a meal.')
+  it('says it left the meals on dragover with no target', () => {
+    expect(run().dragover(ev(null))).toBe('Soup is not over a meal.')
+  })
+
+  it('says holding over a folded day opens it', () => {
+    expect(run().dragover(ev({ date: '2026-01-06', collapsed: true }))).toBe(
+      'Soup is over Tuesday. Hold to open it.',
+    )
   })
 })
