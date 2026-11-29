@@ -23,6 +23,14 @@ CREATE TRIGGER meal_plan_slots_enforce_kitchen_limits
   FOR EACH ROW
   EXECUTE FUNCTION internal.meal_plan_slots_enforce_kitchen_limits();
 
+-- Separate from the insert trigger, which can't reference old. Clients resend an unchanged date
+-- when only the meal changes, so the WHEN skips the lock and count for those.
+CREATE TRIGGER meal_plan_slots_enforce_kitchen_limits_on_move
+  AFTER UPDATE OF date ON public.meal_plan_slots
+  FOR EACH ROW
+  WHEN (old.date IS DISTINCT FROM new.date)
+  EXECUTE FUNCTION internal.meal_plan_slots_enforce_kitchen_limits();
+
 CREATE TRIGGER meal_plan_slots_set_timestamps
   BEFORE INSERT OR UPDATE ON public.meal_plan_slots
   FOR EACH ROW
