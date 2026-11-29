@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type * as React from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -37,6 +37,7 @@ const plan = (over = {}) =>
     dayFull: () => false,
     add: vi.fn(),
     remove: vi.fn(),
+    move: vi.fn(),
     ...over,
   }))
 
@@ -279,5 +280,15 @@ describe('MealPlanner', () => {
     render(<MealPlanner />)
     fireEvent.click(screen.getAllByLabelText(`Scroll ${side}`)[0])
     expect(scrollBy).toHaveBeenCalledWith({ left, behavior: 'smooth' })
+  })
+
+  it('keeps a draggable card a link to the recipe', async () => {
+    plan({
+      slotsFor: (d: string, m: string) => (d === '2026-10-16' && m === 'dinner' ? [slot(1)] : []),
+    })
+    render(<MealPlanner />)
+    const link = screen.getByRole('link', { name: 'Pie 1' })
+    await waitFor(() => expect(link).toHaveAttribute('aria-roledescription', 'draggable'))
+    expect(link).toHaveAttribute('role', 'link')
   })
 })

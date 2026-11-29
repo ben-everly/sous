@@ -65,6 +65,59 @@ test('plan: add a recipe to today, persist across reload, remove it', async ({ p
   await expect(page.getByText(`Removed "Ambrosia" from ${where}`)).toBeVisible()
 })
 
+test('plan: drag a recipe to another meal, persist across reload, undo', async ({ page }) => {
+  const now = new Date()
+  const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'long' }).format(now)
+  const link = page.getByRole('link', { name: 'Ambrosia', exact: true })
+  const lunch = page.getByRole('button', { name: `Add recipe to ${weekday} lunch` })
+  const inMeal = (meal: string) =>
+    page.getByRole('button', { name: `Remove Ambrosia from ${weekday} ${meal}`, exact: true })
+
+  await page.clock.setFixedTime(now)
+  await page.goto('/')
+  await page.getByRole('link', { name: 'Plan', exact: true }).click()
+  await page.getByRole('button', { name: `Add recipe to ${weekday} dinner` }).click()
+  await page.getByPlaceholder('Search recipes...').fill('ambros')
+  await page.getByRole('option', { name: 'Ambrosia', exact: true }).click()
+  await expect(inMeal('dinner')).toHaveCount(1)
+  const url = page.url()
+
+  // Several steps so the pointer passes the 5 px activation distance before the drop.
+  const drag = async () => {
+    const from = (await link.boundingBox())!
+    const to = (await lunch.boundingBox())!
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 })
+    await page.mouse.up()
+    await expect(inMeal('lunch')).toHaveCount(1)
+    await expect(inMeal('dinner')).toHaveCount(0)
+    expect(page.url()).toBe(url)
+  }
+
+  await drag()
+  await expect(page.getByText(`Moved "Ambrosia" to ${weekday} lunch`)).toBeVisible()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(inMeal('dinner')).toHaveCount(1)
+  await expect(inMeal('lunch')).toHaveCount(0)
+
+  await page.reload()
+  await expect(inMeal('dinner')).toHaveCount(1)
+  await drag()
+  await page.reload()
+  await expect(inMeal('lunch')).toHaveCount(1)
+  await expect(inMeal('dinner')).toHaveCount(0)
+
+  // Space picks a card up; Enter still opens the recipe.
+  await link.focus()
+  await page.keyboard.press('Space')
+  await expect(link).toHaveAttribute('aria-grabbed', 'true')
+  await page.keyboard.press('Escape')
+  await expect(link).toHaveAttribute('aria-grabbed', 'false')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/\/recipes\/ambrosia$/)
+})
+
 test('plan: navigate weeks with history, and open a misaligned week', async ({ page }) => {
   const now = new Date()
   const link = page.getByRole('link', { name: 'Ambrosia', exact: true })
@@ -132,4 +185,44 @@ test('plan: changing week with the picker open keeps focus on the clicked contro
   await expect(heading).toHaveText(/^Last week/)
   await expect(page.getByRole('grid')).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Previous week' })).toBeFocused()
+})
+
+test('plan: dragging to the edge of a day scrolls it to reach later meals', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.clock.setFixedTime(new Date(2026, 10, 30, 12))
+  await page.goto('/plan')
+  const add = async (meal: string, query: string, nth: number) => {
+    await page.getByRole('button', { name: `Add recipe to Monday ${meal}` }).click()
+    await page.getByPlaceholder('Search recipes...').fill(query)
+    await page
+      .getByRole('option', { name: new RegExp(query, 'i') })
+      .nth(nth)
+      .click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+  await add('breakfast', 'ambros', 0)
+  for (let i = 0; i < 4; i++) await add('lunch', 'salad', i)
+
+  const link = page.getByRole('link', { name: 'Ambrosia', exact: true })
+  const dinner = page.getByRole('button', { name: 'Add recipe to Monday dinner' })
+  await expect(dinner).not.toBeInViewport()
+  const from = (await link.boundingBox())!
+  // Onto the scroll arrow from above the strip; the arrow must let auto-scroll see the strip under it.
+  const right = page.locator('[aria-label="Scroll right"]').first()
+  const arrow = (await right.boundingBox())!
+  const x = arrow.x + arrow.width / 2
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(from.x + from.width / 2 + 20, from.y + from.height / 2, { steps: 5 })
+  await expect(right).toHaveCSS('opacity', '1')
+  await page.mouse.move(x, 10, { steps: 10 })
+  // One step, so the pointer never crosses the strip and starts scrolling it before the arrow.
+  await page.mouse.move(x, arrow.y + arrow.height / 2)
+  await expect(dinner).toBeInViewport()
+  const to = (await dinner.boundingBox())!
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height - 10, { steps: 10 })
+  await page.mouse.up()
+  await expect(
+    page.getByRole('button', { name: 'Remove Ambrosia from Monday dinner', exact: true }),
+  ).toHaveCount(1)
 })

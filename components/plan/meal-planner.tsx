@@ -2,7 +2,14 @@
 
 import { useRef, useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Loader2 } from 'lucide-react'
-import { CARD, MealCell } from './meal-cell'
+import {
+  DragDropProvider,
+  DragOverlay,
+  KeyboardSensor,
+  PointerSensor,
+  useDragOperation,
+} from '@dnd-kit/react'
+import { CARD, CardFace, FACE, MealCell } from './meal-cell'
 import { useMealPlan } from './use-meal-plan'
 import { useCurrentKitchen } from '@/components/kitchens/current-kitchen'
 import { Button } from '@/components/ui/button'
@@ -10,8 +17,10 @@ import { LoadError } from '@/components/load-error'
 import { useToday } from './use-today'
 import { useWeek } from './use-week'
 import { WeekPicker } from './week-picker'
+import type { Slot } from '@/lib/plan/queries'
 import {
   MEAL_TYPES,
+  type MealType,
   dayLabel,
   shiftWeek,
   weekHeading,
@@ -28,6 +37,20 @@ const DAY = 'bg-card ring-foreground/8 flex min-w-0 rounded-xl p-2.5 ring-1'
 const PAST = 'bg-[color-mix(in_oklab,var(--foreground)_2%,var(--card))]'
 // Shared by both fold states, so folding a past day never moves its chevron.
 const TOGGLE = 'absolute top-3.5 right-1.5 grid size-6 place-items-center'
+
+// Enter is left to open the recipe link; Space alone picks a card up.
+const SENSORS = [
+  PointerSensor,
+  KeyboardSensor.configure({
+    keyboardCodes: {
+      ...KeyboardSensor.defaults.keyboardCodes,
+      start: ['Space'],
+      // Tab would otherwise drop the card wherever it is.
+      cancel: ['Escape', 'Tab'],
+      end: ['Space', 'Enter'],
+    },
+  }),
+]
 
 function Skeleton() {
   return (
@@ -147,6 +170,10 @@ function DateLabel({ date, isToday, row }: { date: string; isToday?: boolean; ro
 
 function Strip({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
+  const dragging = !!useDragOperation().source
+  // A drag gets no :hover, so the arrows show while one of the strip's meals is the drop target.
+  // They let the pointer through, since auto-scroll looks for a scroller under it.
+  const arrow = dragging && 'pointer-events-none group-has-[[data-drop-target]]/strip:opacity-100'
   const scroll = (dir: -1 | 1) =>
     ref.current?.scrollBy({ left: dir * ref.current.clientWidth * 0.8, behavior: 'smooth' })
 
@@ -154,16 +181,24 @@ function Strip({ children }: { children: ReactNode }) {
     <div className="group/strip relative -mx-2.5 flex min-w-0 flex-1 bg-inherit [timeline-scope:--strip] md:mr-0">
       <div
         ref={ref}
-        className="scroll-fade-x flex min-w-0 flex-1 snap-x scroll-px-2.5 gap-3 overflow-x-auto bg-inherit px-2.5 pb-2.5 [scroll-timeline:--strip_x] [scrollbar-width:none] max-md:snap-mandatory md:scroll-pl-21.5 md:gap-5 md:px-0 md:[--scroll-fade-inset:calc(var(--spacing)*16.5)]"
+        className={cn(
+          'scroll-fade-x flex min-w-0 flex-1 snap-x scroll-px-2.5 gap-3 overflow-x-auto bg-inherit px-2.5 pb-2.5 [scroll-timeline:--strip_x] [scrollbar-width:none] max-md:snap-mandatory md:scroll-pl-21.5 md:gap-5 md:px-0 md:[--scroll-fade-inset:calc(var(--spacing)*16.5)]',
+          // Auto-scroll moves a few pixels at a time, which snapping would pull straight back.
+          dragging && 'snap-none',
+        )}
       >
         {children}
       </div>
       <ScrollArrow
         side="left"
         onClick={() => scroll(-1)}
-        className="scroll-arrow-left left-1 md:left-17.5"
+        className={cn('scroll-arrow-left left-1 md:left-17.5', arrow)}
       />
-      <ScrollArrow side="right" onClick={() => scroll(1)} className="scroll-arrow-right right-1" />
+      <ScrollArrow
+        side="right"
+        onClick={() => scroll(1)}
+        className={cn('scroll-arrow-right right-1', arrow)}
+      />
     </div>
   )
 }
@@ -225,74 +260,104 @@ function Planner({ today }: { today: string }) {
         <LoadError message="Could not load your plan." onRetry={plan.retry} />
       )}
       {plan.status === 'ready' && (
-        <div
-          inert={plan.stale}
-          aria-busy={plan.stale}
-          className={cn('mt-6 grid gap-2 transition-opacity', plan.stale && 'opacity-50')}
+        <DragDropProvider
+          sensors={SENSORS}
+          onDragEnd={({ operation: { source, target }, canceled }) => {
+            if (canceled || !source || !target) return
+            const { slot } = source.data as { slot: Slot }
+            const { date, mealType } = target.data as { date: string; mealType: MealType }
+            if (date !== slot.date || mealType !== slot.meal_type) plan.move(slot, date, mealType)
+          }}
         >
-          {shownDates.map((date) => {
-            const foldable = date < today && shownDates.includes(today)
-            if (foldable && !opened.includes(date)) {
-              const names = MEAL_TYPES.flatMap((meal) =>
-                plan.slotsFor(date, meal).map((slot) => slot.recipes.name),
-              )
-              return (
-                <section
-                  key={date}
-                  className={cn(DAY, PAST, 'hover:ring-foreground/20 relative items-center gap-4')}
-                >
-                  <DateLabel date={date} row />
-                  {/* Its ::after stretches over the row, so the date expands it too. */}
-                  <button
-                    type="button"
-                    aria-expanded={false}
-                    aria-label={`Show ${weekdayName(date)}`}
-                    onClick={() => toggle(date)}
-                    className="text-muted-foreground min-w-0 flex-1 truncate pr-6 text-left text-sm after:absolute after:inset-0 after:rounded-xl"
-                  >
-                    {names.length ? names.join(', ') : 'Nothing planned'}
-                    <ChevronDown className={cn(TOGGLE, 'p-1')} />
-                  </button>
-                </section>
-              )
-            }
-            return (
-              <section key={date} className={cn(DAY, 'relative pb-0', foldable && PAST)}>
-                {foldable && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    aria-expanded
-                    aria-label={`Hide ${weekdayName(date)}`}
-                    onClick={() => toggle(date)}
+          <div
+            inert={plan.stale}
+            aria-busy={plan.stale}
+            className={cn('mt-6 grid gap-2 transition-opacity', plan.stale && 'opacity-50')}
+          >
+            {shownDates.map((date) => {
+              const foldable = date < today && shownDates.includes(today)
+              if (foldable && !opened.includes(date)) {
+                const names = MEAL_TYPES.flatMap((meal) =>
+                  plan.slotsFor(date, meal).map((slot) => slot.recipes.name),
+                )
+                return (
+                  <section
+                    key={date}
                     className={cn(
-                      TOGGLE,
-                      'text-muted-foreground z-20 bg-inherit px-0 after:absolute after:-inset-x-1 after:-top-1 after:bottom-0',
+                      DAY,
+                      PAST,
+                      'hover:ring-foreground/20 relative items-center gap-4',
                     )}
                   >
-                    <ChevronUp />
-                  </Button>
+                    <DateLabel date={date} row />
+                    {/* Its ::after stretches over the row, so the date expands it too. */}
+                    <button
+                      type="button"
+                      aria-expanded={false}
+                      aria-label={`Show ${weekdayName(date)}`}
+                      onClick={() => toggle(date)}
+                      className="text-muted-foreground min-w-0 flex-1 truncate pr-6 text-left text-sm after:absolute after:inset-0 after:rounded-xl"
+                    >
+                      {names.length ? names.join(', ') : 'Nothing planned'}
+                      <ChevronDown className={cn(TOGGLE, 'p-1')} />
+                    </button>
+                  </section>
+                )
+              }
+              return (
+                <section key={date} className={cn(DAY, 'relative pb-0', foldable && PAST)}>
+                  {foldable && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-expanded
+                      aria-label={`Hide ${weekdayName(date)}`}
+                      onClick={() => toggle(date)}
+                      className={cn(
+                        TOGGLE,
+                        'text-muted-foreground z-20 bg-inherit px-0 after:absolute after:-inset-x-1 after:-top-1 after:bottom-0',
+                      )}
+                    >
+                      <ChevronUp />
+                    </Button>
+                  )}
+                  <Strip>
+                    <div className="z-10 flex w-7 shrink-0 snap-start flex-col items-start justify-center bg-inherit md:sticky md:left-0 md:w-16.5 md:pl-2.5">
+                      <DateLabel date={date} isToday={date === today} />
+                    </div>
+                    {MEAL_TYPES.map((meal) => (
+                      <MealCell
+                        key={meal}
+                        date={date}
+                        mealType={meal}
+                        slots={plan.slotsFor(date, meal)}
+                        full={plan.dayFull(date)}
+                        onAdd={(recipeId) => void plan.add(date, meal, recipeId)}
+                        onRemove={(slot) => void plan.remove(slot)}
+                      />
+                    ))}
+                  </Strip>
+                </section>
+              )
+            })}
+          </div>
+          {/* The strips clip their overflow, so the dragged card is drawn above them. */}
+          {/* No drop animation: the drop preview already shows where the card lands. */}
+          <DragOverlay dropAnimation={null}>
+            {(source) => (
+              <div
+                className={cn(
+                  CARD,
+                  'bg-card scale-103 overflow-hidden shadow-lg transition-[scale,box-shadow] starting:scale-100 starting:shadow-none',
                 )}
-                <Strip>
-                  <div className="z-10 flex w-7 shrink-0 snap-start flex-col items-start justify-center bg-inherit md:sticky md:left-0 md:w-16.5 md:pl-2.5">
-                    <DateLabel date={date} isToday={date === today} />
-                  </div>
-                  {MEAL_TYPES.map((meal) => (
-                    <MealCell
-                      key={meal}
-                      date={date}
-                      mealType={meal}
-                      slots={plan.slotsFor(date, meal)}
-                      full={plan.dayFull(date)}
-                      onAdd={(recipeId) => void plan.add(date, meal, recipeId)}
-                      onRemove={(slot) => void plan.remove(slot)}
-                    />
-                  ))}
-                </Strip>
-              </section>
-            )
-          })}
-        </div>
+              >
+                <div className={FACE}>
+                  <CardFace name={(source.data as { slot: Slot }).slot.recipes.name} />
+                </div>
+              </div>
+            )}
+          </DragOverlay>
+        </DragDropProvider>
       )}
     </>
   )
