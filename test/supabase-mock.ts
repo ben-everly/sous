@@ -15,7 +15,7 @@ export type MockState = {
   results: {
     select: Result<unknown[] | null>
     insert: Result<unknown>
-    update: Result<unknown>
+    update: Result<unknown> | ((body: never, url: URL) => Result<unknown>)
     delete: Result<unknown[] | null>
     rpc: Result<unknown> | ((args: never) => Result<unknown>)
   }
@@ -69,7 +69,11 @@ export function createMockClient(state: MockState): SupabaseClient<Database> {
     }
     if (method === 'PATCH') {
       // The update fetcher is .single(), so it expects a bare object.
-      return toResponse(state.results.update, 'single')
+      const update = state.results.update
+      return toResponse(
+        typeof update === 'function' ? update(body as never, url) : update,
+        'single',
+      )
     }
     if (method === 'DELETE') return toResponse(state.results.delete, 'array')
     return jsonResponse([])
