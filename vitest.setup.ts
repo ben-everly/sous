@@ -20,6 +20,8 @@ if (typeof Element !== 'undefined') Element.prototype.scrollIntoView ??= () => {
 const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone
 if (zone !== 'America/Los_Angeles')
   throw new Error(`Tests must run in America/Los_Angeles, not ${zone}`)
+const locale = new Intl.DateTimeFormat().resolvedOptions().locale
+if (locale !== 'en-US') throw new Error(`Tests must run in en-US, not ${locale}`)
 
 vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', MOCK_SUPABASE_URL)
 vi.stubEnv('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY', MOCK_SUPABASE_PUBLISHABLE_KEY)

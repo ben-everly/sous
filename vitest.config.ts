@@ -7,7 +7,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     // Away from UTC, so local-vs-UTC date mix-ups fail instead of passing by coincidence.
-    env: { TZ: 'America/Los_Angeles' },
+    // LC_ALL, not LANG: a host LC_ALL would override LANG.
+    env: { TZ: 'America/Los_Angeles', LC_ALL: 'en_US.UTF-8' },
     setupFiles: ['./vitest.setup.ts'],
     alias: {
       '@': path.resolve(__dirname, './'),

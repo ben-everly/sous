@@ -3,7 +3,7 @@ const PROVIDERS = '^app/\\(app\\)/providers\\.tsx$'
 const WEB_FRAMEWORK =
   'react|react-dom|next|@tanstack/react-query|@supabase-cache-helpers/postgrest-react-query'
 const UI_LIBS =
-  'sonner|react-hook-form|@hookform/resolvers|radix-ui|@radix-ui/[^/]+|lucide-react|cmdk'
+  'sonner|react-hook-form|@hookform/resolvers|radix-ui|@radix-ui/[^/]+|lucide-react|cmdk|react-day-picker'
 const pkgs = (names) => `^node_modules/(@types/)?(${names})/`
 
 module.exports = {

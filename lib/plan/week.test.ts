@@ -1,10 +1,18 @@
+import { parseISO } from 'date-fns'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  fullDate,
+  weekButtonLabel,
   dayLabel,
+  dayNumber,
+  monthYear,
   parseWeek,
   shiftWeek,
   weekHeading,
   weekDates,
+  weekdayLong,
+  weekdayShort,
+  weekOf,
   weekRange,
   weekStart,
 } from './week'
@@ -141,4 +149,43 @@ describe('shiftWeek', () => {
     expect(shiftWeek('0001-01-08', -1)).toBe('0001-01-01')
     expect(shiftWeek('9999-12-18', 1)).toBe('9999-12-25')
   })
+})
+
+describe('weekOf', () => {
+  it.each([
+    ['2026-10-14', '2026-10-11', '2026-10-11'],
+    ['2026-10-20', '2026-10-21', '2026-10-14'],
+    ['2026-10-21', '2026-10-21', '2026-10-21'],
+    ['2027-01-01', '2026-10-11', '2026-12-27'],
+    ['2026-02-28', '2026-10-11', '2026-02-22'],
+    ['0001-01-01', '2026-10-11', null],
+    ['0001-01-01', '2026-10-12', '0001-01-01'],
+    ['9999-12-31', '2026-10-11', null],
+    ['9999-12-31', '2026-10-17', '9999-12-25'],
+  ])('maps %s under start %s to %s', (day, start, expected) =>
+    expect(weekOf(parseISO(day), start)).toBe(expected),
+  )
+})
+
+describe('calendar formatters', () => {
+  const d = parseISO('2026-10-16')
+
+  it('formats each part of a date', () => {
+    expect(monthYear(d)).toBe('October 2026')
+    expect(dayNumber(d)).toBe('16')
+    expect(weekdayShort(d)).toBe('Fri')
+    expect(weekdayLong(d)).toBe('Friday')
+  })
+
+  it('formats a full date', () => expect(fullDate(d)).toBe('Friday, October 16, 2026'))
+
+  it.each([
+    ['2026-10-11', false, 'This week, Oct 11 – 17'],
+    ['2026-10-11', true, 'This week, Oct 11 – 17, selected'],
+    ['2026-10-14', false, 'Oct 14 – 20'],
+    ['2026-10-25', false, 'Oct 25 – 31'],
+    ['2026-12-27', false, 'Dec 27, 2026 – Jan 2, 2027'],
+  ])('labels week %s (selected %s) as %s', (week, selected, expected) =>
+    expect(weekButtonLabel(week, '2026-10-16', selected).replace(/\s/g, ' ')).toBe(expected),
+  )
 })

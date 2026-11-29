@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { LoadError } from '@/components/load-error'
 import { useToday } from './use-today'
 import { useWeek } from './use-week'
+import { WeekPicker } from './week-picker'
 import {
   MEAL_TYPES,
   dayLabel,
@@ -66,17 +67,16 @@ function Header({
   const [prev, next] = [-1, 1].map((n) => shiftWeek(start, n))
   const current = weekStart(today)
   return (
-    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-      <h1 className="min-h-9 text-3xl font-bold tracking-tight">{heading ?? range}</h1>
-      {heading && <span className="text-muted-foreground text-lg">{range}</span>}
-      {busy && (
-        <Loader2 aria-hidden className="text-muted-foreground size-5 animate-spin self-center" />
-      )}
-      {/* Mounted before it's needed: a live region inserted with its text often goes unannounced. */}
-      <span role="status" className="sr-only">
-        {busy && 'Loading week'}
-      </span>
-      <nav aria-label="Week" className="ml-auto flex h-8 w-36 items-center gap-2">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <nav aria-label="Week" className="flex h-8 items-center gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={current === start}
+          onClick={() => go(current)}
+        >
+          Today
+        </Button>
         <Button
           variant="outline"
           size="sm"
@@ -90,14 +90,6 @@ function Header({
         <Button
           variant="outline"
           size="sm"
-          disabled={current === start}
-          onClick={() => go(current)}
-        >
-          Today
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
           className="size-8 p-0"
           aria-label="Next week"
           disabled={!next}
@@ -106,6 +98,19 @@ function Header({
           <ChevronRight />
         </Button>
       </nav>
+      <WeekPicker start={start} today={today} go={go}>
+        <h1 className="flex min-h-9 flex-wrap items-baseline gap-x-2 gap-y-1 text-3xl font-bold tracking-tight">
+          {heading ?? range}
+          {heading && <span className="text-muted-foreground text-lg font-normal"> {range}</span>}
+        </h1>
+      </WeekPicker>
+      {busy && (
+        <Loader2 aria-hidden className="text-muted-foreground size-5 animate-spin self-center" />
+      )}
+      {/* Mounted before it's needed: a live region inserted with its text often goes unannounced. */}
+      <span role="status" className="sr-only">
+        {busy && 'Loading week'}
+      </span>
     </div>
   )
 }
