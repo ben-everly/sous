@@ -18,6 +18,7 @@ import { useToday } from './use-today'
 import { useWeek } from './use-week'
 import { WeekPicker } from './week-picker'
 import type { Slot } from '@/lib/plan/queries'
+import { moveBlock } from '@/lib/plan/move'
 import {
   MEAL_TYPES,
   type MealType,
@@ -249,6 +250,7 @@ function Planner({ today }: { today: string }) {
   const [opened, setOpened] = useState<string[]>([])
 
   const shownDates = weekDates(plan.week)
+  const weekSlots = shownDates.flatMap((d) => MEAL_TYPES.flatMap((m) => plan.slotsFor(d, m)))
   const toggle = (date: string) =>
     setOpened((o) => (o.includes(date) ? o.filter((d) => d !== date) : [...o, date]))
 
@@ -266,7 +268,7 @@ function Planner({ today }: { today: string }) {
             if (canceled || !source || !target) return
             const { slot } = source.data as { slot: Slot }
             const { date, mealType } = target.data as { date: string; mealType: MealType }
-            if (date !== slot.date || mealType !== slot.meal_type) plan.move(slot, date, mealType)
+            if (!moveBlock(slot, date, mealType, weekSlots)) plan.move(slot, date, mealType)
           }}
         >
           <div
@@ -331,6 +333,7 @@ function Planner({ today }: { today: string }) {
                         date={date}
                         mealType={meal}
                         slots={plan.slotsFor(date, meal)}
+                        week={weekSlots}
                         full={plan.dayFull(date)}
                         onAdd={(recipeId) => void plan.add(date, meal, recipeId)}
                         onRemove={(slot) => void plan.remove(slot)}

@@ -21,6 +21,13 @@ vi.mock('./recipe-picker', () => ({
   ),
 }))
 
+const dnd = vi.hoisted(() => ({ over: false, source: undefined as unknown }))
+vi.mock('@dnd-kit/react', () => ({
+  useDraggable: () => ({ ref: () => {} }),
+  useDroppable: () => ({ ref: () => {}, isDropTarget: dnd.over }),
+  useDragOperation: () => ({ source: dnd.source }),
+}))
+
 import { MealCell } from './meal-cell'
 
 const slot = (i: number): Slot => ({
@@ -38,6 +45,7 @@ const setup = (slots: Slot[] = [], over = {}) => {
     date: '2026-10-18',
     mealType: 'dinner' as const,
     slots,
+    week: slots,
     onAdd: vi.fn(),
     full: false,
     onRemove: vi.fn(),
@@ -47,7 +55,88 @@ const setup = (slots: Slot[] = [], over = {}) => {
   return props
 }
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  dnd.over = false
+  dnd.source = undefined
+})
+
+describe('MealCell drop reasons', () => {
+  const drag = (s: Slot) => {
+    dnd.over = true
+    dnd.source = { data: { slot: s } }
+  }
+  const other = { ...slot(1), date: '2026-10-17' }
+
+  it('says the meal already has the recipe', () => {
+    drag(other)
+    setup([slot(1)])
+    expect(screen.getByText('Already in this meal')).toBeInTheDocument()
+  })
+
+  it('says the day is full', () => {
+    drag({ ...other, recipe_id: 'r7' })
+    setup([slot(1)], { week: Array.from({ length: 100 }, (_, i) => ({ ...slot(i + 20) })) })
+    expect(screen.getByText('Day full')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['same meal', slot(1)],
+    ['open meal', { ...other, recipe_id: 'r7' }],
+  ])('shows no reason for %s', (_, s) => {
+    drag(s)
+    setup([slot(1)])
+    expect(screen.queryByText(/Already in|Day full/)).toBeNull()
+  })
+
+  it('shows the reason for the whole drag, before the meal is hovered', () => {
+    dnd.source = { data: { slot: other } }
+    setup([slot(1)])
+    expect(screen.getByText('Already in this meal')).toBeInTheDocument()
+  })
+
+  it('shows no reason when nothing is dragged', () => {
+    setup([slot(1)])
+    expect(screen.queryByText('Already in this meal')).toBeNull()
+  })
+})
+
+describe('MealCell drop preview', () => {
+  const tart = { ...slot(1), id: 's-tart', recipe_id: 'r7', date: '2026-10-17' }
+  tart.recipes = { ...tart.recipes, name: 'Tart' }
+
+  it.each([
+    ['an empty meal', []],
+    ['a meal with recipes', [slot(1)]],
+  ])('previews the dragged card in %s while hovered', (_, slots) => {
+    dnd.over = true
+    dnd.source = { data: { slot: tart } }
+    setup(slots)
+    expect(screen.getByText('Tart')).toBeInTheDocument()
+  })
+
+  it('previews the card where it will land among the meal', () => {
+    dnd.over = true
+    dnd.source = { data: { slot: { ...tart, created_at: '2026-09-01T00:00:00Z' } } }
+    setup([slot(1)])
+    expect(screen.getByText('Tart').compareDocumentPosition(screen.getByText('Pie 1'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+  })
+
+  it('shows no preview until the meal is hovered', () => {
+    dnd.source = { data: { slot: tart } }
+    setup([slot(1)])
+    expect(screen.queryByText('Tart')).toBeNull()
+  })
+
+  it('shows no preview where the card cannot drop', () => {
+    dnd.over = true
+    dnd.source = { data: { slot: { ...slot(1), date: '2026-10-17' } } }
+    setup([slot(1)])
+    expect(screen.getAllByText('Pie 1')).toHaveLength(1)
+  })
+})
 
 describe('MealCell', () => {
   it('shows an add button when empty and adds the picked recipe', () => {

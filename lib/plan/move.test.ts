@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { moveBlock } from './move'
+import { landingIndex, moveBlock } from './move'
 import type { Slot } from './queries'
 import { MAX_SLOTS_PER_DAY, type MealType } from './week'
 
@@ -35,5 +35,22 @@ describe('moveBlock', () => {
   it('allows a free meal', () => {
     const week = [mine, slot('b', '2026-01-06', 'dinner', 'r2')]
     expect(moveBlock(mine, '2026-01-06', 'dinner', week)).toBeNull()
+  })
+})
+
+describe('landingIndex', () => {
+  const at = (id: string, created_at: string) => ({
+    ...slot(id, '2026-01-06', 'dinner'),
+    created_at,
+  })
+  const meal = [at('b', '2026-01-02'), at('d', '2026-01-04')]
+
+  it.each([
+    ['before newer slots', at('a', '2026-01-01'), 0],
+    ['between', at('c', '2026-01-03'), 1],
+    ['after older slots', at('e', '2026-01-05'), 2],
+    ['by id on a created_at tie', at('c', '2026-01-02'), 1],
+  ])('places it %s', (_, moved, index) => {
+    expect(landingIndex(moved, meal)).toBe(index)
   })
 })

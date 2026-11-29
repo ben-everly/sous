@@ -3,6 +3,12 @@ import { MAX_SLOTS_PER_DAY, type MealType } from './week'
 
 export type MoveBlock = 'same-meal' | 'in-meal' | 'day-full'
 
+export const REASON: Record<MoveBlock, string> = {
+  'same-meal': 'Already in this meal',
+  'in-meal': 'Already in this meal',
+  'day-full': 'Day full',
+}
+
 export function moveBlock(
   slot: Slot,
   date: string,
@@ -15,4 +21,13 @@ export function moveBlock(
     return 'in-meal'
   if (date !== slot.date && onDate.length >= MAX_SLOTS_PER_DAY) return 'day-full'
   return null
+}
+
+// Where a moved slot lands among a meal's slots: it keeps its created_at, and meals read in
+// mealPlanQuery's (created_at, id) order.
+export function landingIndex(slot: Slot, slots: Slot[]) {
+  const at = slots.findIndex(
+    (s) => s.created_at > slot.created_at || (s.created_at === slot.created_at && s.id > slot.id),
+  )
+  return at < 0 ? slots.length : at
 }
