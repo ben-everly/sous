@@ -49,8 +49,10 @@ function Card({ slot, meal, onRemove }: { slot: Slot; meal: string; onRemove: ()
     >
       <Link
         ref={ref}
-        // Without it, dnd-kit gives the draggable role="button".
+        // Without them, dnd-kit gives the draggable role="button" and roledescription "draggable",
+        // which screen readers announce in place of "link".
         role="link"
+        aria-roledescription="draggable link"
         href={`/recipes/${slot.recipes.slug}`}
         title={slot.recipes.name}
         className={cn(FACE, 'hover:[&_p]:underline')}

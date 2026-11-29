@@ -302,7 +302,7 @@ describe('MealPlanner', () => {
     })
     render(<MealPlanner />)
     const link = screen.getByRole('link', { name: 'Pie 1' })
-    await waitFor(() => expect(link).toHaveAttribute('aria-roledescription', 'draggable'))
+    await waitFor(() => expect(link).toHaveAttribute('aria-roledescription', 'draggable link'))
     expect(link).toHaveAttribute('role', 'link')
   })
 

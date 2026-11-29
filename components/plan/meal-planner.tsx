@@ -9,6 +9,7 @@ import {
   PointerSensor,
   useDragOperation,
 } from '@dnd-kit/react'
+import { useDragPlugins } from './drag-announcements'
 import { CARD, CardFace, FACE, MealCell } from './meal-cell'
 import { useMealPlan } from './use-meal-plan'
 import { useCurrentKitchen } from '@/components/kitchens/current-kitchen'
@@ -251,6 +252,7 @@ function Planner({ today }: { today: string }) {
 
   const shownDates = weekDates(plan.week)
   const weekSlots = shownDates.flatMap((d) => MEAL_TYPES.flatMap((m) => plan.slotsFor(d, m)))
+  const plugins = useDragPlugins(weekSlots)
   const toggle = (date: string) =>
     setOpened((o) => (o.includes(date) ? o.filter((d) => d !== date) : [...o, date]))
 
@@ -264,6 +266,7 @@ function Planner({ today }: { today: string }) {
       {plan.status === 'ready' && (
         <DragDropProvider
           sensors={SENSORS}
+          plugins={plugins}
           onDragEnd={({ operation: { source, target }, canceled }) => {
             if (canceled || !source || !target) return
             const { slot } = source.data as { slot: Slot }
