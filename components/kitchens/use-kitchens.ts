@@ -94,23 +94,22 @@ export function useKitchens() {
   }
 
   const restoreMutation = useMutation({
+    meta: { syncs: 'kitchens' },
     mutationFn: (kitchen: Kitchen) => restoreKitchen(supabase, kitchen.id),
     onMutate: async (kitchen: Kitchen) => {
-      await queryClient.cancelQueries({ queryKey })
       await upsertItem({ ...kitchen, deleted_at: null })
     },
     onError: async (_e, kitchen) => {
       await upsertItem(kitchen)
       toast.error(`Couldn't restore "${kitchenLabel(kitchen.name)}". Try again.`)
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey }),
   })
   const restore = (kitchen: Kitchen) => restoreMutation.mutate(kitchen)
 
   const softDeleteMutation = useMutation({
+    meta: { syncs: 'kitchens' },
     mutationFn: (kitchen: Kitchen) => softDeleteKitchen(supabase, kitchen.id),
     onMutate: async (kitchen: Kitchen) => {
-      await queryClient.cancelQueries({ queryKey })
       // Client stamp so an open trash list shows it as just deleted without waiting for the settle refetch,
       // which replaces it with the DB's authoritative deleted_at. Carried to onSuccess so the undo
       // toast restores a row that still reads as trashed if the undo itself fails.
@@ -130,21 +129,19 @@ export function useKitchens() {
       await upsertItem(kitchen)
       toast.error(`Couldn't delete "${kitchenLabel(kitchen.name)}". Try again.`)
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey }),
   })
   const softDelete = (kitchen: Kitchen) => softDeleteMutation.mutate(kitchen)
 
   const purgeMutation = useMutation({
+    meta: { syncs: 'kitchens' },
     mutationFn: (kitchen: Kitchen) => purgeKitchen(supabase, kitchen.id),
     onMutate: async (kitchen: Kitchen) => {
-      await queryClient.cancelQueries({ queryKey })
       await deleteItem(kitchen)
     },
     onError: async (_e, kitchen) => {
       await upsertItem(kitchen)
       toast.error(`Couldn't permanently delete "${kitchenLabel(kitchen.name)}". Try again.`)
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey }),
   })
   const purge = (kitchen: Kitchen) => purgeMutation.mutate(kitchen)
 
