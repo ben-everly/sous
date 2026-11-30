@@ -34,7 +34,9 @@ import {
 } from '@/lib/plan/week'
 import { cn } from '@/lib/utils'
 
-const DAY = 'bg-card ring-foreground/8 flex min-w-0 rounded-xl p-2.5 ring-1'
+const DAY = 'bg-card flex min-w-0 p-2.5'
+// The negative margin keeps the days' content aligned with the header.
+const DAYS = 'divide-foreground/8 mt-6 -mx-2.5 grid divide-y'
 // Opaque, so the pinned date (which inherits it) hides cards scrolling beneath; light enough
 // to keep muted text above 4.5:1.
 const PAST = 'bg-[color-mix(in_oklab,var(--foreground)_2%,var(--card))]'
@@ -57,11 +59,11 @@ const SENSORS = [
 
 function Skeleton() {
   return (
-    <div role="status" className="mt-6 grid gap-2">
+    <div role="status" className={DAYS}>
       <span className="sr-only">Loading plan</span>
       {Array.from({ length: 7 }, (_, i) => (
         <div key={i} aria-hidden className={cn(DAY, 'animate-pulse gap-3 md:gap-5')}>
-          <div className="flex w-7 shrink-0 flex-col justify-center gap-2.5 md:w-14 md:pl-0.5">
+          <div className="flex w-8 shrink-0 flex-col justify-center gap-2.5 md:w-14 md:pl-0.5">
             <div className="bg-muted h-5 w-6 rounded md:h-7 md:w-8" />
             <div className="bg-muted h-3 w-7 rounded" />
           </div>
@@ -148,16 +150,18 @@ function DateLabel({ date, isToday, row }: { date: string; isToday?: boolean; ro
       <span className="sr-only">{full}</span>
       <span
         aria-hidden
-        className={cn('flex items-center gap-2', !row && 'flex-col items-start gap-2.5 md:gap-4')}
+        className={cn('flex items-center gap-2', !row && 'flex-col gap-2.5 md:gap-4')}
       >
         <span
           className={cn(
             'grid place-items-center text-xl leading-none font-semibold tabular-nums',
-            !row && 'md:text-3xl',
+            // As wide as today's circle, so the circle stays inside the date column and the
+            // digits centre in it whatever their count.
+            !row && 'w-8 md:w-11 md:text-3xl',
             row && 'h-8 min-w-8',
             // Drawn behind the digits so today lays out exactly like the other days.
             isToday &&
-              'text-background relative isolate before:absolute before:top-1/2 before:left-1/2 before:-z-10 before:size-7 before:-translate-1/2 before:rounded-full before:bg-foreground/70 md:before:size-11',
+              'text-background relative isolate before:absolute before:top-1/2 before:left-1/2 before:-z-10 before:size-8 before:-translate-1/2 before:rounded-full before:bg-foreground/70 md:before:size-11',
           )}
         >
           {/* Trims to the digits, so they line up with the cards and centre in the circle. */}
@@ -260,7 +264,11 @@ function FoldedDay({
   return (
     <section
       ref={ref}
-      className={cn(DAY, PAST, 'hover:ring-foreground/20 relative items-center gap-4')}
+      className={cn(
+        DAY,
+        PAST,
+        'relative items-center gap-4 hover:bg-[color-mix(in_oklab,var(--foreground)_4%,var(--card))]',
+      )}
     >
       <DateLabel date={date} row />
       {/* Its ::after stretches over the row, so the date expands it too. */}
@@ -269,7 +277,7 @@ function FoldedDay({
         aria-expanded={false}
         aria-label={`Show ${weekdayName(date)}`}
         onClick={onOpen}
-        className="text-muted-foreground min-w-0 flex-1 truncate pr-6 text-left text-sm after:absolute after:inset-0 after:rounded-xl"
+        className="text-muted-foreground min-w-0 flex-1 truncate pr-6 text-left text-sm after:absolute after:inset-0"
       >
         {names.length ? names.join(', ') : 'Nothing planned'}
         <ChevronDown className={cn(TOGGLE, 'p-1')} />
@@ -331,7 +339,7 @@ function Planner({ today }: { today: string }) {
           <div
             inert={plan.stale}
             aria-busy={plan.stale}
-            className={cn('mt-6 grid gap-2 transition-opacity', plan.stale && 'opacity-50')}
+            className={cn(DAYS, 'transition-opacity', plan.stale && 'opacity-50')}
           >
             {shownDates.map((date) => {
               const foldable = date < today && shownDates.includes(today)
@@ -366,7 +374,7 @@ function Planner({ today }: { today: string }) {
                     </Button>
                   )}
                   <Strip>
-                    <div className="z-10 flex w-7 shrink-0 snap-start flex-col items-start justify-center bg-inherit md:sticky md:left-0 md:w-16.5 md:pl-2.5">
+                    <div className="z-10 flex w-8 shrink-0 snap-start flex-col items-start justify-center bg-inherit md:sticky md:left-0 md:w-16.5 md:pl-2.5">
                       <DateLabel date={date} isToday={date === today} />
                     </div>
                     {MEAL_TYPES.map((meal) => (
