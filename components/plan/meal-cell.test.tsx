@@ -21,9 +21,15 @@ vi.mock('./recipe-picker', () => ({
   ),
 }))
 
-const dnd = vi.hoisted(() => ({ over: false, source: undefined as unknown }))
+const dnd = vi.hoisted(() => ({
+  over: false,
+  source: undefined as unknown,
+  draggable: vi.fn<(input: { id: string; disabled?: boolean }) => { ref: () => void }>(() => ({
+    ref: () => {},
+  })),
+}))
 vi.mock('@dnd-kit/react', () => ({
-  useDraggable: () => ({ ref: () => {} }),
+  useDraggable: dnd.draggable,
   useDroppable: () => ({ ref: () => {}, isDropTarget: dnd.over }),
   useDragOperation: () => ({ source: dnd.source }),
 }))
@@ -49,6 +55,7 @@ const setup = (slots: Slot[] = [], over = {}) => {
     onAdd: vi.fn(),
     full: false,
     onRemove: vi.fn(),
+    moving: () => false,
     ...over,
   }
   render(<MealCell {...props} />)
@@ -56,6 +63,7 @@ const setup = (slots: Slot[] = [], over = {}) => {
 }
 
 afterEach(() => {
+  dnd.draggable.mockClear()
   cleanup()
   dnd.over = false
   dnd.source = undefined
@@ -148,6 +156,16 @@ describe('MealCell', () => {
   it('links slots to the recipe page', () => {
     setup([slot(1)])
     expect(screen.getByRole('link', { name: 'Pie 1' }).getAttribute('href')).toBe('/recipes/pie-1')
+  })
+
+  it("can't pick up a card while its move is pending", () => {
+    setup([slot(1), slot(2)], { moving: (id: string) => id === 's1' })
+    expect(dnd.draggable).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 's1', disabled: true }),
+    )
+    expect(dnd.draggable).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 's2', disabled: false }),
+    )
   })
 
   it('removes without confirmation', () => {

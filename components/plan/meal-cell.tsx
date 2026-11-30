@@ -20,6 +20,7 @@ type Props = {
   full: boolean
   onAdd: (recipeId: string) => void
   onRemove: (slot: Slot) => void
+  moving: (id: string) => boolean
 }
 
 export function CardFace({ name }: { name: string }) {
@@ -33,12 +34,26 @@ export function CardFace({ name }: { name: string }) {
   )
 }
 
+// Inset: the strip scrolls horizontally, which clips anything drawn outside it.
+const FOCUS =
+  'rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset'
+
 export const FACE =
   'bg-foreground/8 relative grid size-full place-items-center max-md:content-start max-md:pt-2'
 
-function Card({ slot, meal, onRemove }: { slot: Slot; meal: string; onRemove: () => void }) {
+function Card({
+  slot,
+  meal,
+  onRemove,
+  moving,
+}: {
+  slot: Slot
+  meal: string
+  onRemove: () => void
+  moving: boolean
+}) {
   // On the link, not the <li>, so pressing the remove button never starts a drag.
-  const { ref, isDragging } = useDraggable({ id: slot.id, data: { slot } })
+  const { ref, isDragging } = useDraggable({ id: slot.id, data: { slot }, disabled: moving })
   return (
     <li
       className={cn(
@@ -53,9 +68,10 @@ function Card({ slot, meal, onRemove }: { slot: Slot; meal: string; onRemove: ()
         // which screen readers announce in place of "link".
         role="link"
         aria-roledescription="draggable link"
+        data-slot-id={slot.id}
         href={`/recipes/${slot.recipes.slug}`}
         title={slot.recipes.name}
-        className={cn(FACE, 'hover:[&_p]:underline')}
+        className={cn(FACE, 'hover:[&_p]:underline', FOCUS)}
       >
         <CardFace name={slot.recipes.name} />
       </Link>
@@ -72,7 +88,7 @@ function Card({ slot, meal, onRemove }: { slot: Slot; meal: string; onRemove: ()
   )
 }
 
-export function MealCell({ date, mealType, slots, week, full, onAdd, onRemove }: Props) {
+export function MealCell({ date, mealType, slots, week, full, onAdd, onRemove, moving }: Props) {
   const meal = mealLabel(date, mealType)
   const { ref, isDropTarget } = useDroppable({
     id: `${date}:${mealType}`,
@@ -114,7 +130,9 @@ export function MealCell({ date, mealType, slots, week, full, onAdd, onRemove }:
     label: `Add recipe to ${meal}`,
     onPick: onAdd,
   }
-  const pickerClass = 'group/add h-auto p-0 hover:bg-transparent dark:hover:bg-transparent'
+  // No ring on the button itself: the strip would clip its outer ring at the top edge.
+  const pickerClass =
+    'group/add h-auto p-0 hover:bg-transparent focus-visible:ring-0 dark:hover:bg-transparent'
 
   if (!slots.length)
     return (
@@ -131,7 +149,7 @@ export function MealCell({ date, mealType, slots, week, full, onAdd, onRemove }:
           <span
             className={cn(
               CARD,
-              'bg-foreground/3 group-hover/add:bg-foreground/6 text-muted-foreground/60 grid place-items-center',
+              'bg-foreground/3 group-hover/add:bg-foreground/6 text-muted-foreground/60 group-focus-visible/add:ring-ring/50 grid place-items-center group-focus-visible/add:ring-[3px]',
               ghost && 'invisible',
             )}
           >
@@ -142,7 +160,13 @@ export function MealCell({ date, mealType, slots, week, full, onAdd, onRemove }:
     )
 
   const cards = slots.map((slot) => (
-    <Card key={slot.id} slot={slot} meal={meal} onRemove={() => onRemove(slot)} />
+    <Card
+      key={slot.id}
+      slot={slot}
+      meal={meal}
+      onRemove={() => onRemove(slot)}
+      moving={moving(slot.id)}
+    />
   ))
   // Mounted for the whole drag so it can widen and collapse, sliding the next cards over.
   if (dragged && block === null)
@@ -170,7 +194,8 @@ export function MealCell({ date, mealType, slots, week, full, onAdd, onRemove }:
           {...picker}
           className={cn(
             pickerClass,
-            'hover:[&>span]:text-foreground relative after:absolute after:-inset-2',
+            'hover:[&>span]:text-foreground relative -mx-1 rounded-md px-1 after:absolute after:-inset-2',
+            FOCUS,
           )}
         >
           {title}

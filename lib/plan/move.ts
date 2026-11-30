@@ -1,5 +1,5 @@
 import type { Slot } from './queries'
-import { MAX_SLOTS_PER_DAY, type MealType } from './week'
+import { MAX_SLOTS_PER_DAY, MEAL_TYPES, type MealType } from './week'
 
 export type MoveBlock = 'same-meal' | 'in-meal' | 'day-full'
 
@@ -30,4 +30,21 @@ export function landingIndex(slot: Slot, slots: Slot[]) {
     (s) => s.created_at > slot.created_at || (s.created_at === slot.created_at && s.id > slot.id),
   )
   return at < 0 ? slots.length : at
+}
+
+export type Meal = { date: string; mealType: MealType }
+
+// Days run down the page and meals across each day, so up/down keep the meal and change the day.
+export function stepMeal(
+  at: Meal,
+  direction: 'up' | 'down' | 'left' | 'right',
+  dates: string[],
+): Meal | null {
+  const by = direction === 'up' || direction === 'left' ? -1 : 1
+  if (direction === 'left' || direction === 'right') {
+    const mealType = MEAL_TYPES[MEAL_TYPES.indexOf(at.mealType) + by]
+    return mealType ? { date: at.date, mealType } : null
+  }
+  const date = dates[dates.indexOf(at.date) + by]
+  return date ? { date, mealType: at.mealType } : null
 }

@@ -8,7 +8,7 @@ import {
   useUpsertItem,
   useUpsertMutation,
 } from '@supabase-cache-helpers/postgrest-react-query'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { DAY_LIMIT, codeOf, NO_ROW, SLOT_LIMIT, UNIQUE_VIOLATION } from '@/lib/data/limit-errors'
@@ -17,6 +17,7 @@ import { SLOT_COLUMNS, mealPlanQuery, type Slot } from '@/lib/plan/queries'
 import { MAX_SLOTS_PER_DAY, mealLabel, shiftWeek, type MealType } from '@/lib/plan/week'
 
 const FRESH = Infinity
+const MOVE = ['move-slot']
 
 export function useMealPlan(kitchenId: string, start: string) {
   const [supabase] = useState(createClient)
@@ -101,6 +102,7 @@ export function useMealPlan(kitchenId: string, start: string) {
   // Both rows, so sync covers the reads the card leaves and the ones it lands in.
   type Move = [from: Slot, to: Slot]
   const write = {
+    mutationKey: MOVE,
     meta: { syncs: 'meal_plan_slots' as const },
     mutationFn: async ([, to]: Move) => {
       const { error } = await supabase
@@ -130,9 +132,22 @@ export function useMealPlan(kitchenId: string, start: string) {
       void toast(`Moved "${to.recipes.name}" to ${mealLabel(to.date, to.meal_type)}`, {
         id: `move-${to.id}`,
         duration: 8000,
-        action: { label: 'Undo', onClick: () => undo.mutate([to, from]) },
+        action: { label: 'Undo', onClick: () => shift(undo, to, from.date, from.meal_type) },
       }),
   })
+  const moving = (id: string) =>
+    queryClient.isMutating({
+      mutationKey: MOVE,
+      predicate: (m) => (m.state.variables as Move)[0].id === id,
+    }) > 0
+  const shift = (m: typeof move, from: Slot, date: string, mealType: MealType) => {
+    // One move per slot at a time: a failed one's rollback would land over the later one.
+    if (moving(from.id)) return void toast.error(`${from.recipes.name} is still moving. Try again.`)
+    m.mutate([from, { ...from, date, meal_type: mealType }])
+  }
+  // Re-renders when a move settles; `moving` reads the cache itself, since mutate() marks the
+  // move pending before this count catches up.
+  useIsMutating({ mutationKey: MOVE })
 
   return {
     status: queryStatus(query),
@@ -145,7 +160,7 @@ export function useMealPlan(kitchenId: string, start: string) {
       (query.data ?? []).filter((s) => s.date === date).length >= MAX_SLOTS_PER_DAY,
     add,
     remove: (slot: Slot) => del.mutate(slot),
-    move: (slot: Slot, date: string, mealType: MealType) =>
-      move.mutate([slot, { ...slot, date, meal_type: mealType }]),
+    move: (slot: Slot, date: string, mealType: MealType) => shift(move, slot, date, mealType),
+    moving,
   }
 }

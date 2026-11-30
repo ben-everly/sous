@@ -470,6 +470,44 @@ describe('useMealPlan', () => {
       expect(result.current.slotsFor(MON, 'dinner')).toEqual([])
     })
 
+    it('ignores another move of a slot while its move is pending', async () => {
+      const a = slot(MON, 'dinner')
+      mockSupabase.results.select = { data: [a], error: null }
+      const { result } = await render()
+      const update = vi.fn(serve(moved(a)))
+      mockSupabase.results.update = update
+      const gates = holdPatches()
+
+      act(() => result.current.move(a, WED, 'lunch'))
+      await waitFor(() => expect(gates).toHaveLength(1))
+      expect(result.current.moving(a.id)).toBe(true)
+      act(() => result.current.move(moved(a), MON, 'breakfast'))
+      gates.forEach((open) => open())
+
+      await waitFor(() => expect(result.current.moving(a.id)).toBe(false))
+      expect(update).toHaveBeenCalledOnce()
+      expect(result.current.slotsFor(MON, 'breakfast')).toEqual([])
+    })
+
+    it('says so when Undo meets a move of that slot still pending', async () => {
+      const a = slot(MON, 'dinner')
+      mockSupabase.results.select = { data: [a], error: null }
+      const { result } = await render()
+      mockSupabase.results.update = serve(moved(a))
+      act(() => result.current.move(a, WED, 'lunch'))
+      await waitFor(() => expect(mockToast).toHaveBeenCalled())
+      const [, opts] = mockToast.mock.calls[0]
+      const gates = holdPatches()
+      act(() => result.current.move(moved(a), WED, 'dinner'))
+      await waitFor(() => expect(gates).toHaveLength(1))
+
+      act(() => opts.action.onClick())
+
+      expect(mockToast.error).toHaveBeenCalledWith('Recipe 1 is still moving. Try again.')
+      await new Promise((r) => setTimeout(r, 50))
+      expect(gates).toHaveLength(1)
+    })
+
     it('PATCHes only date and meal_type of that slot', async () => {
       const a = slot(MON, 'dinner')
       mockSupabase.results.select = { data: [a], error: null }

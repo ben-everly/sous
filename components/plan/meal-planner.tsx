@@ -12,6 +12,7 @@ import {
 } from '@dnd-kit/react'
 import { useDragPlugins } from './drag-announcements'
 import { CARD, CardFace, FACE, MealCell } from './meal-cell'
+import { StepKeyboardSensor } from './step-keyboard-sensor'
 import { useMealPlan } from './use-meal-plan'
 import { useCurrentKitchen } from '@/components/kitchens/current-kitchen'
 import { Button } from '@/components/ui/button'
@@ -46,15 +47,18 @@ const TOGGLE = 'absolute top-3.5 right-1.5 grid size-6 place-items-center'
 // Enter is left to open the recipe link; Space alone picks a card up.
 const SENSORS = [
   PointerSensor,
-  KeyboardSensor.configure({
-    keyboardCodes: {
-      ...KeyboardSensor.defaults.keyboardCodes,
-      start: ['Space'],
-      // Tab would otherwise drop the card wherever it is.
-      cancel: ['Escape', 'Tab'],
-      end: ['Space', 'Enter'],
+  {
+    plugin: StepKeyboardSensor,
+    options: {
+      keyboardCodes: {
+        ...KeyboardSensor.defaults.keyboardCodes,
+        start: ['Space'],
+        // Tab would otherwise drop the card wherever it is.
+        cancel: ['Escape', 'Tab'],
+        end: ['Space', 'Enter'],
+      },
     },
-  }),
+  },
 ]
 
 function Skeleton() {
@@ -254,7 +258,8 @@ function FoldedDay({
 }) {
   const { ref, isDropTarget } = useDroppable({
     id: `${date}:collapsed`,
-    data: { date, collapsed: true },
+    // A keyboard drag opens the day straight away, since it can't hover.
+    data: { date, collapsed: true, open: () => onHoverOpen(date) },
   })
   useEffect(() => {
     if (!isDropTarget) return
@@ -312,6 +317,25 @@ function Planner({ today }: { today: string }) {
     (date: string) => setPeeked((p) => (p.includes(date) ? p : [...p, date])),
     [],
   )
+  // A keyboard drop remounts the card in its new meal, and again in its old one if the server
+  // rejects the move, so focus follows the card until the move settles or the user acts again.
+  const refocus = useRef<string | null>(null)
+  useEffect(() => {
+    const id = refocus.current
+    if (!id) return
+    const card = document.querySelector<HTMLElement>(`[data-slot-id="${id}"]`)
+    if (card && document.activeElement === document.body) card.focus()
+    if (!plan.moving(id)) refocus.current = null
+  })
+  useEffect(() => {
+    // Input on the card itself (a held key's repeat, a screen-reader modifier) keeps tracking it.
+    const release = (e: Event) => {
+      if ((e.target as HTMLElement).dataset?.slotId !== refocus.current) refocus.current = null
+    }
+    const events = ['pointerdown', 'keydown'] as const
+    events.forEach((e) => addEventListener(e, release, true))
+    return () => events.forEach((e) => removeEventListener(e, release, true))
+  }, [])
   const toggle = (date: string) =>
     setOpened((o) => (o.includes(date) ? o.filter((d) => d !== date) : [...o, date]))
 
@@ -326,13 +350,15 @@ function Planner({ today }: { today: string }) {
         <DragDropProvider
           sensors={SENSORS}
           plugins={plugins}
-          onDragEnd={({ operation: { source, target }, canceled }) => {
+          onDragEnd={({ operation: { source, target, activatorEvent }, canceled }) => {
             setPeeked([])
+            refocus.current = null
             if (canceled || !source || !target) return
             const { slot } = source.data as { slot: Slot }
             const { date, mealType } = target.data as { date: string; mealType?: MealType }
             if (!mealType || moveBlock(slot, date, mealType, weekSlots)) return
             if (peeked.includes(date)) setOpened((o) => (o.includes(date) ? o : [...o, date]))
+            if (activatorEvent instanceof KeyboardEvent) refocus.current = slot.id
             plan.move(slot, date, mealType)
           }}
         >
@@ -387,6 +413,7 @@ function Planner({ today }: { today: string }) {
                         full={plan.dayFull(date)}
                         onAdd={(recipeId) => void plan.add(date, meal, recipeId)}
                         onRemove={(slot) => void plan.remove(slot)}
+                        moving={plan.moving}
                       />
                     ))}
                   </Strip>

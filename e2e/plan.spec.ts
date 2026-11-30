@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures'
+import type { Page } from '@playwright/test'
 
 test.use({ isolatedUser: true, locale: 'en-US' })
 
@@ -278,5 +279,151 @@ test('plan: dragging to the edge of a day scrolls it to reach later meals', asyn
   await page.mouse.up()
   await expect(
     page.getByRole('button', { name: 'Remove Ambrosia from Monday dinner', exact: true }),
+  ).toHaveCount(1)
+})
+
+const keyboardToDinner = async (
+  page: Page,
+  key: string,
+  step: () => Promise<unknown> = () => page.keyboard.press('ArrowRight'),
+) => {
+  await page.clock.setFixedTime(new Date(2026, 10, 30, 12))
+  await page.goto('/plan')
+  await page.getByRole('button', { name: 'Add recipe to Monday lunch' }).click()
+  await page.getByPlaceholder('Search recipes...').fill('ambros')
+  await page.getByRole('option', { name: 'Ambrosia', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  const link = page.getByRole('link', { name: 'Ambrosia', exact: true })
+  await link.focus()
+  await page.keyboard.press('Space')
+  await step()
+  await page.keyboard.press(key)
+  return link
+}
+
+test('plan: a keyboard drop keeps focus on the moved card', async ({ page }) => {
+  const link = await keyboardToDinner(page, 'Space')
+  await expect(
+    page.getByRole('button', { name: 'Remove Ambrosia from Monday dinner', exact: true }),
+  ).toHaveCount(1)
+  await expect(link).toBeFocused()
+})
+
+test('plan: numpad arrows step a keyboard drag', async ({ page }) => {
+  // NumLock off: the numpad sends an arrow key under a digit's code, which Playwright can't press.
+  await keyboardToDinner(page, 'Space', () =>
+    page.evaluate(() =>
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'Numpad6', bubbles: true }),
+      ),
+    ),
+  )
+  await expect(
+    page.getByRole('button', { name: 'Remove Ambrosia from Monday dinner', exact: true }),
+  ).toHaveCount(1)
+})
+
+test('plan: a rejected keyboard drop keeps focus on the card', async ({ page }) => {
+  await page.route('**/rest/v1/meal_plan_slots*', (route) =>
+    route.request().method() === 'PATCH'
+      ? route.fulfill({ status: 400, json: { code: 'P0001', message: 'rejected' } })
+      : route.fallback(),
+  )
+  const link = await keyboardToDinner(page, 'Space')
+  await expect(page.getByText("Couldn't move Ambrosia. It's back in Monday lunch.")).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: 'Remove Ambrosia from Monday lunch', exact: true }),
+  ).toHaveCount(1)
+  await expect(link).toBeFocused()
+})
+
+test('plan: a keyboard drop leaves focus alone once the user moves it', async ({ page }) => {
+  let release = () => {}
+  const held = new Promise<void>((r) => (release = r))
+  await page.route('**/rest/v1/meal_plan_slots*', async (route) => {
+    if (route.request().method() !== 'PATCH') return route.fallback()
+    await held
+    await route.fulfill({ status: 400, json: { code: 'P0001', message: 'rejected' } })
+  })
+  const link = await keyboardToDinner(page, 'Space')
+  await expect(link).toBeFocused()
+  await page.mouse.click(1, 400)
+  await expect(page.locator('body')).toBeFocused()
+  const refetch = page.waitForResponse(
+    (r) => r.url().includes('/meal_plan_slots') && r.request().method() === 'GET',
+  )
+  release()
+  await refetch
+  await expect(
+    page.getByRole('button', { name: 'Remove Ambrosia from Monday lunch', exact: true }),
+  ).toHaveCount(1)
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
+})
+
+test('plan: arrow keys step a keyboard drag from meal to meal', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 10, 30, 12))
+  await page.goto('/plan')
+  await page.getByRole('button', { name: 'Add recipe to Monday lunch' }).click()
+  await page.getByPlaceholder('Search recipes...').fill('ambros')
+  await page.getByRole('option', { name: 'Ambrosia', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Ambrosia', exact: true }).focus()
+  await page.keyboard.press('Space')
+
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByText('Ambrosia is over Tuesday lunch.')).toBeAttached()
+  await page.keyboard.press('ArrowLeft')
+  await expect(page.getByText('Ambrosia is over Tuesday breakfast.')).toBeAttached()
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('Space')
+
+  await expect(
+    page.getByRole('button', { name: 'Remove Ambrosia from Tuesday breakfast', exact: true }),
+  ).toHaveCount(1)
+})
+
+test('plan: a keyboard drag opens a folded day as it steps into it', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 2, 12))
+  await page.goto('/plan')
+  await page.getByRole('button', { name: 'Add recipe to Wednesday lunch' }).click()
+  await page.getByPlaceholder('Search recipes...').fill('ambros')
+  await page.getByRole('option', { name: 'Ambrosia', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Show Tuesday' })).toBeVisible()
+  await page.getByRole('link', { name: 'Ambrosia', exact: true }).focus()
+  await page.keyboard.press('Space')
+
+  await page.keyboard.press('ArrowUp')
+  await expect(page.getByText('Ambrosia is over Tuesday lunch.')).toBeAttached()
+  await page.keyboard.press('Space')
+
+  await expect(
+    page.getByRole('button', { name: 'Remove Ambrosia from Tuesday lunch', exact: true }),
+  ).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Hide Tuesday' })).toBeVisible()
+})
+
+test('plan: quick keys through folded days land where they point', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 3, 12))
+  await page.goto('/plan')
+  await page.getByRole('button', { name: 'Add recipe to Thursday lunch' }).click()
+  await page.getByPlaceholder('Search recipes...').fill('ambros')
+  await page.getByRole('option', { name: 'Ambrosia', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.getByRole('link', { name: 'Ambrosia', exact: true }).focus()
+  await page.keyboard.press('Space')
+
+  for (const key of ['ArrowUp', 'ArrowUp', 'ArrowLeft', 'Space']) await page.keyboard.press(key)
+
+  await expect(
+    page.getByRole('button', { name: 'Remove Ambrosia from Tuesday breakfast', exact: true }),
+  ).toHaveCount(1)
+})
+
+test('plan: Tab cancels a keyboard drag instead of dropping the card', async ({ page }) => {
+  await keyboardToDinner(page, 'Tab')
+  await expect(page.getByText('Ambrosia stays in Monday lunch.')).toBeAttached()
+  await expect(
+    page.getByRole('button', { name: 'Remove Ambrosia from Monday lunch', exact: true }),
   ).toHaveCount(1)
 })

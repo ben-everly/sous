@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { landingIndex, moveBlock } from './move'
+import { landingIndex, moveBlock, stepMeal } from './move'
 import type { Slot } from './queries'
 import { MAX_SLOTS_PER_DAY, type MealType } from './week'
 
@@ -52,5 +52,28 @@ describe('landingIndex', () => {
     ['by id on a created_at tie', at('c', '2026-01-02'), 1],
   ])('places it %s', (_, moved, index) => {
     expect(landingIndex(moved, meal)).toBe(index)
+  })
+})
+
+describe('stepMeal', () => {
+  const dates = ['2026-01-05', '2026-01-06', '2026-01-07']
+  const at = { date: '2026-01-06', mealType: 'lunch' as const }
+
+  it.each([
+    ['left', { date: '2026-01-06', mealType: 'breakfast' }],
+    ['right', { date: '2026-01-06', mealType: 'dinner' }],
+    ['up', { date: '2026-01-05', mealType: 'lunch' }],
+    ['down', { date: '2026-01-07', mealType: 'lunch' }],
+  ] as const)('steps %s to the neighbouring meal', (dir, next) => {
+    expect(stepMeal(at, dir, dates)).toEqual(next)
+  })
+
+  it.each([
+    ['left', { date: '2026-01-06', mealType: 'breakfast' }],
+    ['right', { date: '2026-01-06', mealType: 'dinner' }],
+    ['up', { date: '2026-01-05', mealType: 'lunch' }],
+    ['down', { date: '2026-01-07', mealType: 'lunch' }],
+  ] as const)('stops at the %s edge', (dir, edge) => {
+    expect(stepMeal(edge, dir, dates)).toBeNull()
   })
 })

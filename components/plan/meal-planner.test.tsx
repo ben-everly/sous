@@ -52,6 +52,7 @@ const plan = (over = {}) =>
     add: vi.fn(),
     remove: vi.fn(),
     move: vi.fn(),
+    moving: () => false,
     ...over,
   }))
 
