@@ -7,7 +7,7 @@ Rules for any agent working in `sous`. Follow them at all times.
 ```
 .
 ├── app/                             Next App Router: routes, layouts, Server Components
-│   ├── (app)/providers.tsx          QueryClient; Query/MutationCache.onError → reportClientError
+│   ├── (app)/providers.tsx          Providers: QueryClient from lib/supabase/query-client
 │   └── api/v1/                      (none yet) streaming, webhooks, non-web clients; thin wrappers over lib/services/
 ├── components/
 │   ├── <feature>/                   Client Components and the feature's hooks; stay thin, rules go in lib/
@@ -17,7 +17,7 @@ Rules for any agent working in `sous`. Follow them at all times.
 │   ├── services/                    server-required logic; plain async functions, no 'use server'
 │   ├── actions/                     Server Actions (resolve auth, call service, revalidate); no logic
 │   ├── next/                        Next server glue (auth gate, RSC prefetch)
-│   ├── supabase/                    Supabase clients
+│   ├── supabase/                    Supabase clients; query-client.ts: QueryClient, error reporting, write sync
 │   ├── data/                        limit-error codes, query status, client/server error reporting
 │   └── env.ts                       env validation; `NEXT_PUBLIC_` only for client-safe config, never a secret
 ├── proxy.ts                         Next request proxy (renamed middleware); delegates to lib/supabase/proxy
@@ -77,19 +77,20 @@ Clients talk to Supabase directly and RLS is the security boundary. Go server-si
 
 ### 3.1 Client data layer
 
-Worked example: `components/kitchens/use-kitchens.ts` + `lib/kitchens/queries.ts`. Copy this shape for new entities.
+Worked example: `components/kitchens/use-kitchens.ts` + `lib/kitchens/queries.ts`; write sync in `lib/supabase/query-client.ts`. Copy this shape for new entities.
 
 - **Keys**: `useQuery`/`encode` derive them from the query builder; never hand-roll one.
-- **Reads**: export a builder factory (`allKitchensQuery(supabase)`) returning an un-awaited PostgREST query; pass it to `useQuery`. Refresh with `invalidateQueries({ queryKey })`, never a manual refetch.
+- **Reads**: export a builder factory (`allKitchensQuery(supabase)`) returning an un-awaited PostgREST query; pass it to `useQuery`. Refresh with `invalidateQueries({ queryKey })`, never a manual refetch; skip it while `isSyncing(queryClient, table)`, only for a read every write on the table matches (an unfiltered one).
 - **Read shape**: prefer one unfiltered read partitioned client-side (live/trash/count from one `kitchens` read); it can't race a separate count query. Split into filtered reads only when fetching every row is too costly. cache-helpers keeps filtered lists consistent on writes (`PostgrestFilter.apply` + `orderBy`), no manual invalidation.
-- **Plain writes** (no side invariants): cache-helpers' `useInsertMutation`/`useUpdateMutation` on `supabase.from(table)`; they reconcile by PK.
-- **RPC writes** (invariants in a `security-invoker` RPC): plain `useMutation`:
-  - `onMutate`: await `cancelQueries({ queryKey })`, then write the optimistic row by PK, projected to `COLUMNS` (`upsertItem` for update/restore, `deleteItem` for destructive calls).
+- **Plain writes** (no side invariants): cache-helpers' `useInsertMutation`/`useUpdateMutation` on `supabase.from(table)` with `meta: { syncs: '<table>' }`; they reconcile by PK.
+- **RPC writes** (invariants in a `security-invoker` RPC): plain `useMutation` with `meta: { syncs: '<table>' }`:
+  - `onMutate`: write the optimistic row by PK, projected to `COLUMNS` (`upsertItem` for update/restore, `deleteItem` for destructive calls); no `cancelQueries`.
   - `onError`: reverse only that row, so concurrent mutations on other rows survive; toast.
-  - `onSettled`: `invalidateQueries({ queryKey })`.
-- **Idempotency**: an RPC wrapper rejects only on `error != null`; a zero-row no-op is success. No in-flight guard: same-row concurrent calls are harmless, and a cross-type race (restore during delete) is last-write-wins, corrected by the loser's settle refetch.
+  - No `onSettled` invalidate.
+- **Write sync**: every mutation writing a table's rows carries `meta: { syncs: '<table>' }`, the only way to cancel and refetch. It cancels in-flight reads matching the written rows before the write, and refetches them once after the last pending write on the table settles. Reads are matched against the variables as passed, so they must include the columns the table's reads filter on. A write that changes a filtered column (softDelete/restore setting `deleted_at`) also needs matching on its post-write row, which sync doesn't do yet: build that with the first such filtered read.
+- **Idempotency**: an RPC wrapper rejects only on `error != null`; a zero-row no-op is success. No in-flight guard: same-row concurrent calls are harmless, and a cross-type race (restore during delete) is last-write-wins, corrected by the shared settle refetch.
 - **Errors**: query and mutation rejections reach `reportClientError` via the root caches; don't log at the call site.
-- **Exceptions**: hand-roll a reconcile only where invalidate-on-settle's extra read or consistency gap is unacceptable, and document why at the call site.
+- **Exceptions**: hand-roll a reconcile only where the shared settle refetch's extra read or consistency gap is unacceptable, and document why at the call site.
 - **Realtime** (SIDE-177, not shipped): `useSubscription`/`useSubscriptionQuery` will write into the same derived keys.
 
 ## 4. Database
