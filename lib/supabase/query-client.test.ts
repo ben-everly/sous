@@ -9,7 +9,7 @@ import {
   type QueryClient,
 } from '@tanstack/react-query'
 import type { Database } from '@/types/database.types'
-import { createQueryClient } from './query-client'
+import { createQueryClient, isSyncing } from './query-client'
 
 vi.mock('@/lib/data/report-client-error')
 
@@ -49,7 +49,11 @@ const observe = (queryKey: string[]) => {
 }
 const calls = (queryKey: string[]) => reads.get(queryKey.join('|'))!.calls
 
-const write = (variables: unknown, syncs?: 'kitchens', onMutate?: () => void) => {
+const write = (
+  variables: unknown,
+  syncs?: 'kitchens' | 'meal_plan_slots',
+  onMutate?: () => void,
+) => {
   const d = deferred()
   const m = new MutationObserver<unknown, unknown, unknown>(client, {
     mutationFn: () => d.promise,
@@ -262,5 +266,25 @@ describe('createQueryClient write sync', () => {
     expect(a.calls).toBe(1)
     expect(calls(kitchen('b'))).toBe(before + 1)
     unsubscribe()
+  })
+})
+
+describe('isSyncing', () => {
+  it('is true while a tagged write is pending, false once settled', async () => {
+    const w = write({ id: 'a' }, 'kitchens')
+    await flush()
+    expect(isSyncing(client, 'kitchens')).toBe(true)
+
+    w.resolve(null)
+    await w.done
+    await flush()
+    expect(isSyncing(client, 'kitchens')).toBe(false)
+  })
+
+  it('ignores writes tagged for another table or untagged', async () => {
+    write({ id: 'a' }, 'meal_plan_slots')
+    write({ id: 'b' })
+    await flush()
+    expect(isSyncing(client, 'kitchens')).toBe(false)
   })
 })

@@ -455,6 +455,26 @@ describe('useKitchens', () => {
     expect(gets()).toBe(before + 1)
   })
 
+  it('refresh holds off while a soft delete is pending, then one refetch runs on settle', async () => {
+    const { result, queryClient } = renderUseKitchens()
+    await waitFor(() => expect(result.current.status).toBe('ready'))
+    mockSupabase.results.select = { data: [trashedBeach], error: null }
+    const gates = holdRpcs()
+    const before = gets()
+
+    act(() => result.current.softDelete(beach))
+    await waitFor(() => expect(queryClient.isMutating()).toBe(1))
+    await act(async () => {
+      await result.current.refresh()
+    })
+    expect(gets()).toBe(before)
+    expect(result.current.kitchens).toEqual([])
+
+    gates[0]()
+    await waitFor(() => expect(result.current.deleted.map((k) => k.id)).toEqual(['k1']))
+    expect(gets()).toBe(before + 1)
+  })
+
   it('a pending soft delete holds focus refetches until it settles', async () => {
     const { result, queryClient } = renderUseKitchens()
     await waitFor(() => expect(result.current.status).toBe('ready'))

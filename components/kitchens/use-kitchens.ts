@@ -12,6 +12,7 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
+import { isSyncing } from '@/lib/supabase/query-client'
 import { KITCHEN_LIMIT, codeOf } from '@/lib/data/limit-errors'
 import { queryStatus } from '@/lib/data/query-status'
 import { kitchenLabel } from '@/lib/kitchens/kitchen-label'
@@ -59,10 +60,10 @@ export function useKitchens() {
   const retry = () => void query.refetch()
 
   // Invalidation forces a refetch even under staleTime: Infinity, reconciling the list to server truth.
-  const refresh = useCallback(
-    () => queryClient.invalidateQueries({ queryKey }),
-    [queryClient, queryKey],
-  )
+  // Skipped while a write is pending: the refetch after the last one settles covers it.
+  const refresh = useCallback(async () => {
+    if (!isSyncing(queryClient, 'kitchens')) await queryClient.invalidateQueries({ queryKey })
+  }, [queryClient, queryKey])
 
   const insert = useInsertMutation(supabase.from('kitchens'), ['id'], COLUMNS, {
     meta: { syncs: 'kitchens' },

@@ -18,6 +18,12 @@ declare module '@tanstack/react-query' {
   }
 }
 
+// Table-wide, unlike the settle refetch, which covers only reads the written rows match: a refresh
+// skipped on a read no pending write matches is lost. Stays true through a write's own onSettled,
+// after its refetch has already fired.
+export const isSyncing = (client: QueryClient, table: Table) =>
+  client.isMutating({ predicate: (m) => m.meta?.syncs === table }) > 0
+
 // TkDodo's overlapping-writes pattern, applied to every mutation tagged `meta.syncs`: cancel the
 // reads a write's rows land in, so a stale in-flight response can't overwrite it, and refetch them
 // once the table's last overlapping write settles.
