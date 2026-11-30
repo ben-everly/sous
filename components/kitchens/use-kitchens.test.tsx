@@ -24,6 +24,16 @@ const holdRpcs = () => {
   return gates
 }
 
+const holdWrites = () => {
+  const gates: Array<() => void> = []
+  mockSupabase.requestSpy.mockImplementation((m, url) =>
+    m !== 'GET' && !url.pathname.includes('/rpc/')
+      ? new Promise<void>((r) => gates.push(r))
+      : undefined,
+  )
+  return gates
+}
+
 const beach: Row = { id: 'k1', name: 'Beach House', created_at: '2026-01-01', deleted_at: null }
 const trashedBeach: Row = { ...beach, deleted_at: '2026-02-01' }
 
@@ -107,9 +117,11 @@ describe('useKitchens', () => {
   })
 
   it('renames a kitchen in place', async () => {
-    mockSupabase.results.update = { data: { ...beach, name: 'Lake House' }, error: null }
+    const lake = { ...beach, name: 'Lake House' }
+    mockSupabase.results.update = { data: lake, error: null }
     const { result } = renderUseKitchens()
     await waitFor(() => expect(result.current.status).toBe('ready'))
+    mockSupabase.results.select = { data: [lake], error: null }
 
     let ok!: boolean
     await act(async () => {
@@ -460,5 +472,68 @@ describe('useKitchens', () => {
     gates[0]()
 
     await waitFor(() => expect(gets()).toBe(before + 1))
+  })
+
+  describe('create and rename overlapping a soft delete', () => {
+    const a: Row = { id: 'a', name: 'A', created_at: '2026-01-01', deleted_at: null }
+    const b: Row = { id: 'b', name: 'B', created_at: '2026-01-02', deleted_at: null }
+    const stamp = '2026-03-01T00:00:00.000Z'
+
+    it('rename is not overwritten by another write settling, and refetches once', async () => {
+      mockSupabase.results.select = { data: [a, b], error: null }
+      const { result, queryClient } = renderUseKitchens()
+      await waitFor(() => expect(result.current.status).toBe('ready'))
+      mockSupabase.results.update = { data: { ...a, name: 'Renamed' }, error: null }
+      const gates = holdWrites()
+      const before = gets()
+
+      act(() => void result.current.rename('a', 'Renamed'))
+      await waitFor(() => expect(gates).toHaveLength(1))
+      await act(async () => {
+        result.current.softDelete(b)
+      })
+      await waitFor(() => expect(queryClient.isMutating()).toBe(1))
+      expect(gets()).toBe(before)
+
+      mockSupabase.results.select = {
+        data: [
+          { ...a, name: 'Renamed' },
+          { ...b, deleted_at: stamp },
+        ],
+        error: null,
+      }
+      gates[0]()
+      await waitFor(() => expect(result.current.kitchens.map((k) => k.name)).toEqual(['Renamed']))
+      const seen: string[] = []
+      queryClient.getQueryCache().subscribe(() => {
+        seen.push(...result.current.kitchens.map((k) => k.name ?? ''))
+      })
+      await waitFor(() => expect(gets()).toBe(before + 1))
+      await waitFor(() => expect(queryClient.isMutating()).toBe(0))
+      expect(seen).not.toContain('A')
+    })
+
+    it('a created kitchen survives the single refetch', async () => {
+      mockSupabase.results.select = { data: [a, b], error: null }
+      const { result, queryClient } = renderUseKitchens()
+      await waitFor(() => expect(result.current.status).toBe('ready'))
+      const c: Row = { id: 'c', name: 'C', created_at: '2026-01-03', deleted_at: null }
+      mockSupabase.results.insert = { data: [c], error: null }
+      const gates = holdWrites()
+      const before = gets()
+
+      act(() => void result.current.create('C'))
+      await waitFor(() => expect(gates).toHaveLength(1))
+      await act(async () => {
+        result.current.softDelete(b)
+      })
+      await waitFor(() => expect(queryClient.isMutating()).toBe(1))
+      expect(gets()).toBe(before)
+
+      mockSupabase.results.select = { data: [a, { ...b, deleted_at: stamp }, c], error: null }
+      gates[0]()
+      await waitFor(() => expect(gets()).toBe(before + 1))
+      await waitFor(() => expect(result.current.kitchens.map((k) => k.id)).toEqual(['a', 'c']))
+    })
   })
 })

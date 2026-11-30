@@ -45,13 +45,12 @@ describe('KitchensManager', () => {
 
   it('creates a named kitchen through the draft row and appends it', async () => {
     mockSupabase.results.select = { data: [beach], error: null }
-    mockSupabase.results.insert = {
-      data: { id: 'k2', name: 'Lake House', created_at: '2026-01-02', deleted_at: null },
-      error: null,
-    }
+    const lake = { id: 'k2', name: 'Lake House', created_at: '2026-01-02', deleted_at: null }
+    mockSupabase.results.insert = { data: lake, error: null }
     renderManager()
     await screen.findByText('Beach House')
 
+    mockSupabase.results.select = { data: [beach, lake], error: null }
     fireEvent.click(screen.getByRole('button', { name: 'Add kitchen' }))
     fireEvent.change(screen.getByLabelText('New kitchen name'), { target: { value: 'Lake House' } })
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))
