@@ -69,7 +69,18 @@ export function useMealPlan(kitchenId: string, start: string) {
       toast(`Removed "${slot.recipes.name}" from ${weekdayName(slot.date)} ${slot.meal_type}`, {
         id: `remove-${slot.id}`,
         duration: 8000,
-        action: { label: 'Undo', onClick: () => add(slot.date, slot.meal_type, slot.recipe_id) },
+        action: {
+          label: 'Undo',
+          onClick: () =>
+            upsert.mutate([
+              {
+                kitchen_id: slot.kitchen_id,
+                date: slot.date,
+                meal_type: slot.meal_type,
+                recipe_id: slot.recipe_id,
+              },
+            ]),
+        },
       }),
   })
 

@@ -315,6 +315,33 @@ describe('useMealPlan', () => {
     )
   })
 
+  it('an undo after switching kitchens re-adds the slot to its own kitchen', async () => {
+    const a = slot('2026-10-12', 'dinner')
+    mockSupabase.results.select = { data: [a], error: null }
+    const hook = await render()
+    mockSupabase.results.delete = { data: [a], error: null }
+    mockSupabase.results.select = { data: [], error: null }
+
+    let open!: () => void
+    mockSupabase.requestSpy.mockImplementation((m) =>
+      m === 'DELETE' ? new Promise<void>((r) => (open = r)) : undefined,
+    )
+
+    act(() => hook.result.current.remove(a))
+    await waitFor(() => expect(open).toBeDefined())
+    hook.rerender({ kitchenId: 'k2', start: FROM })
+    open()
+    await waitFor(() => expect(mockToast).toHaveBeenCalled())
+    act(() => mockToast.mock.calls[0][1].action.onClick())
+
+    await waitFor(() =>
+      expect(mockSupabase.upsertSpy).toHaveBeenCalledWith(
+        [expect.objectContaining({ kitchen_id: 'k1', recipe_id: a.recipe_id })],
+        expect.anything(),
+      ),
+    )
+  })
+
   it('a zero-row remove offers no undo and refetches the stale slot away', async () => {
     const a = slot('2026-10-12', 'dinner')
     mockSupabase.results.select = { data: [a], error: null }
