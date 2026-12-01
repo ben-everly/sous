@@ -1,15 +1,13 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
-  decode,
   prefetchQuery,
   useDeleteMutation,
-  usePostgrestFilterCache,
   useQuery,
   useUpsertMutation,
 } from '@supabase-cache-helpers/postgrest-react-query'
-import { useQueryClient, type Query } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { DAY_LIMIT, codeOf, SLOT_LIMIT } from '@/lib/data/limit-errors'
@@ -45,56 +43,44 @@ export function useMealPlan(kitchenId: string, start: string) {
     })
   }, [supabase, queryClient, kitchenId, start])
 
-  const getFilter = usePostgrestFilterCache()
-  const showing =
-    (rows: unknown[]) =>
-    ({ queryKey }: Query) => {
-      const k = decode(queryKey)
-      return (
-        k?.table === 'meal_plan_slots' && rows.some((r) => getFilter(k.queryKey).applyFilters(r))
-      )
-    }
-  const pending = useRef(0)
-  const written = useRef<unknown[]>([])
-  const sync = {
-    onError: (e: unknown) =>
-      void toast.error(
-        codeOf(e) === SLOT_LIMIT
-          ? "This kitchen's meal plan is full."
-          : codeOf(e) === DAY_LIMIT
-            ? 'This day is full.'
-            : "Couldn't update the plan. Try again.",
-      ),
-    onMutate: (rows: unknown) => {
-      pending.current++
-      written.current.push(...[rows].flat())
-      return queryClient.cancelQueries({ predicate: showing([rows].flat()) })
-    },
-    onSettled: () => {
-      if (--pending.current === 0)
-        void queryClient.invalidateQueries({
-          predicate: showing(written.current.splice(0)),
-          refetchType: 'all',
-        })
-    },
-  }
+  const onError = (e: unknown) =>
+    void toast.error(
+      codeOf(e) === SLOT_LIMIT
+        ? "This kitchen's meal plan is full."
+        : codeOf(e) === DAY_LIMIT
+          ? 'This day is full.'
+          : "Couldn't update the plan. Try again.",
+    )
   const upsert = useUpsertMutation(supabase.from('meal_plan_slots'), ['id'], SLOT_COLUMNS, {
     onConflict: 'kitchen_id,date,meal_type,recipe_id',
     ignoreDuplicates: true,
-    ...sync,
+    meta: { syncs: 'meal_plan_slots' },
+    onError,
   })
   const add = (date: string, mealType: MealType, recipeId: string) =>
     upsert.mutate([{ kitchen_id: kitchenId, date, meal_type: mealType, recipe_id: recipeId }])
 
   const del = useDeleteMutation(supabase.from('meal_plan_slots'), ['id'], SLOT_COLUMNS, {
-    ...sync,
+    meta: { syncs: 'meal_plan_slots' },
+    onError,
     // A 0-row delete (already gone, or its kitchen trashed) resolves null: nothing to undo.
     onSuccess: (slot: Slot | null) =>
       slot &&
       toast(`Removed "${slot.recipes.name}" from ${weekdayName(slot.date)} ${slot.meal_type}`, {
         id: `remove-${slot.id}`,
         duration: 8000,
-        action: { label: 'Undo', onClick: () => add(slot.date, slot.meal_type, slot.recipe_id) },
+        action: {
+          label: 'Undo',
+          onClick: () =>
+            upsert.mutate([
+              {
+                kitchen_id: slot.kitchen_id,
+                date: slot.date,
+                meal_type: slot.meal_type,
+                recipe_id: slot.recipe_id,
+              },
+            ]),
+        },
       }),
   })
 

@@ -12,6 +12,7 @@ import {
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
+import { isSyncing } from '@/lib/supabase/query-client'
 import { KITCHEN_LIMIT, codeOf } from '@/lib/data/limit-errors'
 import { queryStatus } from '@/lib/data/query-status'
 import { kitchenLabel } from '@/lib/kitchens/kitchen-label'
@@ -59,13 +60,17 @@ export function useKitchens() {
   const retry = () => void query.refetch()
 
   // Invalidation forces a refetch even under staleTime: Infinity, reconciling the list to server truth.
-  const refresh = useCallback(
-    () => queryClient.invalidateQueries({ queryKey }),
-    [queryClient, queryKey],
-  )
+  // Skipped while a write is pending: the refetch after the last one settles covers it.
+  const refresh = useCallback(async () => {
+    if (!isSyncing(queryClient, 'kitchens')) await queryClient.invalidateQueries({ queryKey })
+  }, [queryClient, queryKey])
 
-  const insert = useInsertMutation(supabase.from('kitchens'), ['id'], COLUMNS)
-  const update = useUpdateMutation(supabase.from('kitchens'), ['id'], COLUMNS)
+  const insert = useInsertMutation(supabase.from('kitchens'), ['id'], COLUMNS, {
+    meta: { syncs: 'kitchens' },
+  })
+  const update = useUpdateMutation(supabase.from('kitchens'), ['id'], COLUMNS, {
+    meta: { syncs: 'kitchens' },
+  })
 
   const create = async (name: string) => {
     try {
@@ -94,23 +99,22 @@ export function useKitchens() {
   }
 
   const restoreMutation = useMutation({
+    meta: { syncs: 'kitchens' },
     mutationFn: (kitchen: Kitchen) => restoreKitchen(supabase, kitchen.id),
     onMutate: async (kitchen: Kitchen) => {
-      await queryClient.cancelQueries({ queryKey })
       await upsertItem({ ...kitchen, deleted_at: null })
     },
     onError: async (_e, kitchen) => {
       await upsertItem(kitchen)
       toast.error(`Couldn't restore "${kitchenLabel(kitchen.name)}". Try again.`)
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey }),
   })
   const restore = (kitchen: Kitchen) => restoreMutation.mutate(kitchen)
 
   const softDeleteMutation = useMutation({
+    meta: { syncs: 'kitchens' },
     mutationFn: (kitchen: Kitchen) => softDeleteKitchen(supabase, kitchen.id),
     onMutate: async (kitchen: Kitchen) => {
-      await queryClient.cancelQueries({ queryKey })
       // Client stamp so an open trash list shows it as just deleted without waiting for the settle refetch,
       // which replaces it with the DB's authoritative deleted_at. Carried to onSuccess so the undo
       // toast restores a row that still reads as trashed if the undo itself fails.
@@ -130,21 +134,19 @@ export function useKitchens() {
       await upsertItem(kitchen)
       toast.error(`Couldn't delete "${kitchenLabel(kitchen.name)}". Try again.`)
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey }),
   })
   const softDelete = (kitchen: Kitchen) => softDeleteMutation.mutate(kitchen)
 
   const purgeMutation = useMutation({
+    meta: { syncs: 'kitchens' },
     mutationFn: (kitchen: Kitchen) => purgeKitchen(supabase, kitchen.id),
     onMutate: async (kitchen: Kitchen) => {
-      await queryClient.cancelQueries({ queryKey })
       await deleteItem(kitchen)
     },
     onError: async (_e, kitchen) => {
       await upsertItem(kitchen)
       toast.error(`Couldn't permanently delete "${kitchenLabel(kitchen.name)}". Try again.`)
     },
-    onSettled: () => queryClient.invalidateQueries({ queryKey }),
   })
   const purge = (kitchen: Kitchen) => purgeMutation.mutate(kitchen)
 

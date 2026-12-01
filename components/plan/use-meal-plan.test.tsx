@@ -1,5 +1,6 @@
-import { act, renderHook, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { focusManager } from '@tanstack/react-query'
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeWrapper } from '@/test/query-wrapper'
 import { mockSupabase, resetMockSupabase } from '@/test/supabase-mock'
 import { mockToast } from '@/test/toast-mock'
@@ -41,6 +42,10 @@ const render = async (until: 'ready' | 'error' = 'ready') => {
   await waitFor(() => expect(gets()).toBe(1 + PREFETCHES))
   return { ...hook, queryClient }
 }
+
+// Unmount earlier tests' hooks so their clients don't answer this test's focus events.
+afterEach(cleanup)
+afterEach(() => focusManager.setFocused(undefined))
 
 beforeEach(() => {
   seq = 0
@@ -310,6 +315,33 @@ describe('useMealPlan', () => {
     )
   })
 
+  it('an undo after switching kitchens re-adds the slot to its own kitchen', async () => {
+    const a = slot('2026-10-12', 'dinner')
+    mockSupabase.results.select = { data: [a], error: null }
+    const hook = await render()
+    mockSupabase.results.delete = { data: [a], error: null }
+    mockSupabase.results.select = { data: [], error: null }
+
+    let open!: () => void
+    mockSupabase.requestSpy.mockImplementation((m) =>
+      m === 'DELETE' ? new Promise<void>((r) => (open = r)) : undefined,
+    )
+
+    act(() => hook.result.current.remove(a))
+    await waitFor(() => expect(open).toBeDefined())
+    hook.rerender({ kitchenId: 'k2', start: FROM })
+    open()
+    await waitFor(() => expect(mockToast).toHaveBeenCalled())
+    act(() => mockToast.mock.calls[0][1].action.onClick())
+
+    await waitFor(() =>
+      expect(mockSupabase.upsertSpy).toHaveBeenCalledWith(
+        [expect.objectContaining({ kitchen_id: 'k1', recipe_id: a.recipe_id })],
+        expect.anything(),
+      ),
+    )
+  })
+
   it('a zero-row remove offers no undo and refetches the stale slot away', async () => {
     const a = slot('2026-10-12', 'dinner')
     mockSupabase.results.select = { data: [a], error: null }
@@ -374,6 +406,25 @@ describe('useMealPlan', () => {
     gates.forEach((open) => open())
 
     await waitFor(() => expect(queryClient.isMutating()).toBe(0))
+    await waitFor(() => expect(gets()).toBe(before + 1))
+  })
+
+  it('a pending write holds focus refetches of its week until it settles', async () => {
+    const { result, queryClient } = await render()
+    let open = () => {}
+    mockSupabase.upsertSpy.mockImplementation(() => new Promise<void>((r) => (open = r)))
+    const before = gets()
+
+    act(() => result.current.add('2026-10-12', 'lunch', 'r1'))
+    await waitFor(() => expect(queryClient.isMutating()).toBe(1))
+    await act(async () => {
+      await queryClient.invalidateQueries({ queryKey: ['postgrest'], refetchType: 'none' })
+      focusManager.setFocused(false)
+      focusManager.setFocused(true)
+    })
+    expect(gets()).toBe(before)
+    open()
+
     await waitFor(() => expect(gets()).toBe(before + 1))
   })
 })

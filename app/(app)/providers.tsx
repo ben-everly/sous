@@ -3,9 +3,9 @@
 import { useEffect, useState } from 'react'
 import dynamic from 'next/dynamic'
 import { useRouter } from 'next/navigation'
-import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { createClient } from '@/lib/supabase/client'
-import { reportClientError } from '@/lib/data/report-client-error'
+import { createQueryClient } from '@/lib/supabase/query-client'
 
 // Dev-only, dynamically imported so a production build never resolves or bundles the module
 // (it lives in devDependencies, so a prod-only install won't have it). The prod/test branch is a
@@ -18,14 +18,8 @@ const ReactQueryDevtools =
       })
     : () => null
 
-const newClient = () =>
-  new QueryClient({
-    queryCache: new QueryCache({ onError: reportClientError }),
-    mutationCache: new MutationCache({ onError: reportClientError }),
-  })
-
 export function Providers({ userId, children }: { userId: string; children: React.ReactNode }) {
-  const [client] = useState(newClient)
+  const [client] = useState(createQueryClient)
   const [supabase] = useState(createClient)
   const router = useRouter()
 
