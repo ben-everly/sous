@@ -6,7 +6,7 @@ Built on Next.js 16 (App Router) and Supabase. See [`AGENTS.md`](./AGENTS.md) fo
 
 ## Prerequisites
 
-- Node.js 20+
+- Node.js 26
 - Docker (for the local Supabase stack)
 
 ## Setup

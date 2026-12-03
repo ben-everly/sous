@@ -6,6 +6,8 @@ export default defineConfig({
   plugins: [react()],
   test: {
     environment: 'jsdom',
+    // Node 25+ defines a global localStorage that hides jsdom's; drop once Vitest handles the clash.
+    execArgv: ['--no-experimental-webstorage'],
     // Away from UTC, so local-vs-UTC date mix-ups fail instead of passing by coincidence.
     // LC_ALL, not LANG: a host LC_ALL would override LANG.
     env: { TZ: 'America/Los_Angeles', LC_ALL: 'en_US.UTF-8' },
