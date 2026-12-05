@@ -1,11 +1,25 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type * as React from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Slot } from '@/lib/plan/queries'
 
-const mocks = vi.hoisted(() => ({ plan: vi.fn(), search: '' }))
+const mocks = vi.hoisted(() => ({
+  plan: vi.fn(),
+  search: '',
+  dragEnd: undefined as ((e: unknown) => void) | undefined,
+}))
 
+vi.mock('@dnd-kit/react', async (importActual) => {
+  const actual = await importActual<typeof import('@dnd-kit/react')>()
+  return {
+    ...actual,
+    DragDropProvider: (props: React.ComponentProps<typeof actual.DragDropProvider>) => {
+      mocks.dragEnd = props.onDragEnd as typeof mocks.dragEnd
+      return <actual.DragDropProvider {...props} />
+    },
+  }
+})
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(mocks.search) }))
 vi.mock('./use-meal-plan', () => ({ useMealPlan: mocks.plan }))
 vi.mock('@/components/kitchens/current-kitchen', () => ({ useCurrentKitchen: () => 'k1' }))
@@ -37,6 +51,8 @@ const plan = (over = {}) =>
     dayFull: () => false,
     add: vi.fn(),
     remove: vi.fn(),
+    move: vi.fn(),
+    moving: () => false,
     ...over,
   }))
 
@@ -279,5 +295,47 @@ describe('MealPlanner', () => {
     render(<MealPlanner />)
     fireEvent.click(screen.getAllByLabelText(`Scroll ${side}`)[0])
     expect(scrollBy).toHaveBeenCalledWith({ left, behavior: 'smooth' })
+  })
+
+  it('keeps a draggable card a link to the recipe', async () => {
+    plan({
+      slotsFor: (d: string, m: string) => (d === '2026-10-16' && m === 'dinner' ? [slot(1)] : []),
+    })
+    render(<MealPlanner />)
+    const link = screen.getByRole('link', { name: 'Pie 1' })
+    await waitFor(() => expect(link).toHaveAttribute('aria-roledescription', 'draggable link'))
+    expect(link).toHaveAttribute('role', 'link')
+  })
+
+  describe('drag end', () => {
+    const drop = (date: string, mealType: string, move = vi.fn()) => {
+      plan({
+        move,
+        slotsFor: (d: string, m: string) =>
+          d === '2026-10-16' && m === 'dinner'
+            ? [slot(1)]
+            : d === '2026-10-17' && m === 'lunch'
+              ? [{ ...slot(1), id: 's2', date: d, meal_type: m }]
+              : [],
+      })
+      render(<MealPlanner />)
+      mocks.dragEnd!({
+        canceled: false,
+        operation: { source: { data: { slot: slot(1) } }, target: { data: { date, mealType } } },
+      })
+      return move
+    }
+
+    it('moves to an open meal', () => {
+      expect(drop('2026-10-17', 'dinner')).toHaveBeenCalledWith(slot(1), '2026-10-17', 'dinner')
+    })
+
+    it('ignores a meal that already has the recipe', () => {
+      expect(drop('2026-10-17', 'lunch')).not.toHaveBeenCalled()
+    })
+
+    it('ignores the source meal', () => {
+      expect(drop('2026-10-16', 'dinner')).not.toHaveBeenCalled()
+    })
   })
 })

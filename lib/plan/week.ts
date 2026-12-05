@@ -64,6 +64,8 @@ export const fullDate = (d: Date) => dayButtonFormat.format(d)
 
 export const weekdayName = (date: string) => longWeekday.format(parseISO(date))
 
+export const mealLabel = (date: string, mealType: MealType) => `${weekdayName(date)} ${mealType}`
+
 const inRange = (start: Date) => start.getFullYear() >= 1 && addDays(start, 6).getFullYear() <= 9999
 
 const iso = (d: Date) => formatISO(d, { representation: 'date' })

@@ -23,6 +23,14 @@ CREATE TRIGGER meal_plan_slots_enforce_kitchen_limits
   FOR EACH ROW
   EXECUTE FUNCTION internal.meal_plan_slots_enforce_kitchen_limits();
 
+-- Separate from the insert trigger, which can't reference old. Clients resend an unchanged date
+-- when only the meal changes, so the WHEN skips the lock and count for those.
+CREATE TRIGGER meal_plan_slots_enforce_kitchen_limits_on_move
+  AFTER UPDATE OF date ON public.meal_plan_slots
+  FOR EACH ROW
+  WHEN (old.date IS DISTINCT FROM new.date)
+  EXECUTE FUNCTION internal.meal_plan_slots_enforce_kitchen_limits();
+
 CREATE TRIGGER meal_plan_slots_set_timestamps
   BEFORE INSERT OR UPDATE ON public.meal_plan_slots
   FOR EACH ROW
@@ -40,6 +48,14 @@ CREATE POLICY "meal_plan_slots_insert_own" ON "public"."meal_plan_slots"
   WITH CHECK ((kitchen_id IN ( SELECT live_kitchens.id
    FROM public.live_kitchens)));
 
+CREATE POLICY "meal_plan_slots_update_own" ON "public"."meal_plan_slots"
+  FOR UPDATE
+  TO "authenticated"
+  USING ((kitchen_id IN ( SELECT live_kitchens.id
+   FROM public.live_kitchens)))
+  WITH CHECK ((kitchen_id IN ( SELECT live_kitchens.id
+   FROM public.live_kitchens)));
+
 CREATE POLICY "meal_plan_slots_select_own" ON "public"."meal_plan_slots"
   FOR SELECT
   TO "authenticated"
@@ -49,3 +65,5 @@ CREATE POLICY "meal_plan_slots_select_own" ON "public"."meal_plan_slots"
 REVOKE ALL ON TABLE "public"."meal_plan_slots" FROM "authenticated";
 
 GRANT DELETE, INSERT, SELECT ON TABLE "public"."meal_plan_slots" TO "authenticated";
+
+GRANT UPDATE (date, meal_type) ON TABLE "public"."meal_plan_slots" TO "authenticated";

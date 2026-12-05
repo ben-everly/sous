@@ -12,10 +12,12 @@ begin
   ) > 100 then
     raise exception 'a day holds at most 100 meal plan slots' using errcode = 'SC003';
   end if;
-  if (
-    select count(*) from public.meal_plan_slots where kitchen_id = new.kitchen_id
-  ) > 50000 then
-    raise exception 'a kitchen holds at most 50000 meal plan slots' using errcode = 'SC002';
+  if tg_op = 'INSERT' then
+    if (
+      select count(*) from public.meal_plan_slots where kitchen_id = new.kitchen_id
+    ) > 50000 then
+      raise exception 'a kitchen holds at most 50000 meal plan slots' using errcode = 'SC002';
+    end if;
   end if;
   return null;
 end

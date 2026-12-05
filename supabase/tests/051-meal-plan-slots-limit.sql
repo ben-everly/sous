@@ -18,14 +18,41 @@ delete from public.meal_plan_slots where ctid in (
   select ctid from public.meal_plan_slots where kitchen_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'
   order by date desc, meal_type limit 2
 );
+insert into public.recipes (id, slug, name, ingredients, directions)
+select ('dddddddd-dddd-dddd-dddd-' || lpad(i::text, 12, '0'))::uuid, 'zz-mpsl-d' || i, 'Zzmpsl D' || i,
+  '[{"name": null, "items": ["x"]}]'::jsonb, '[{"name": null, "steps": ["x"]}]'::jsonb
+from generate_series(1, 101) i;
+insert into public.meal_plan_slots (kitchen_id, date, meal_type, recipe_id)
+select 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '2200-01-01', 'dinner', id
+from public.recipes where slug like 'zz-mpsl-d%';
+delete from public.meal_plan_slots where ctid in (
+  select ctid from public.meal_plan_slots
+  where kitchen_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and date < '2100-01-01'
+  order by date desc, meal_type limit 101
+);
 set local session_replication_role = origin;
 
-select plan(5);
+select plan(9);
 
 select is(
   (select count(*) from public.meal_plan_slots where kitchen_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),
   49999::bigint,
   'Kitchen is seeded to 49999 slots'
+);
+
+select throws_ok(
+  $$update public.meal_plan_slots set date = '2200-01-01'
+    where kitchen_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and date = '2000-01-01' and meal_type = 'dinner'$$,
+  'SC003',
+  'a day holds at most 100 meal plan slots',
+  'Moving a slot onto a full day fails'
+);
+-- 2200-01-01 is seeded one past the cap, so this passes only if the trigger skips an unchanged date.
+select lives_ok(
+  $$update public.meal_plan_slots set date = date, meal_type = 'lunch'
+    where kitchen_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and date = '2200-01-01'
+      and recipe_id = 'dddddddd-dddd-dddd-dddd-000000000001'$$,
+  'Changing only the meal of a slot skips the day cap, even when the date is resent'
 );
 
 set local role authenticated;
@@ -53,10 +80,29 @@ select lives_ok(
     on conflict (kitchen_id, date, meal_type, recipe_id) do nothing$$,
   'Re-adding an existing slot with ON CONFLICT DO NOTHING succeeds at the cap'
 );
+select throws_ok(
+  $$update public.meal_plan_slots set date = '2200-01-01'
+    where kitchen_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and date = '2000-01-02' and meal_type = 'dinner'$$,
+  'SC003',
+  'a day holds at most 100 meal plan slots',
+  'Alice moving a slot onto a full day fails'
+);
 select is(
   (select count(*) from public.meal_plan_slots where kitchen_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),
   50000::bigint,
   'The kitchen holds exactly 50000 slots'
+);
+
+reset role;
+set local session_replication_role = replica;
+insert into public.meal_plan_slots (kitchen_id, date, meal_type, recipe_id)
+values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', '2100-01-02', 'dinner', 'cccccccc-cccc-cccc-cccc-cccccccccccc');
+set local session_replication_role = origin;
+
+select lives_ok(
+  $$update public.meal_plan_slots set date = '2300-01-01'
+    where kitchen_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and date = '2100-01-02'$$,
+  'Moving a slot to another day skips the kitchen cap'
 );
 
 select * from finish();
