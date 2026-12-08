@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { NO_ROW, UNIQUE_VIOLATION } from './db-errors'
 import { reportClientError } from './report-client-error'
 
 afterEach(() => vi.restoreAllMocks())
@@ -27,5 +28,18 @@ describe('reportClientError', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     reportClientError({ code, message: 'expected' })
     expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('ignores a code listed in handled', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    reportClientError({ code: UNIQUE_VIOLATION }, [UNIQUE_VIOLATION])
+    expect(spy).not.toHaveBeenCalled()
+  })
+
+  it('logs a code not listed in handled', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const err = { code: UNIQUE_VIOLATION }
+    reportClientError(err, [NO_ROW])
+    expect(spy).toHaveBeenCalledWith(err)
   })
 })
