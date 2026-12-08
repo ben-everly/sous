@@ -11,7 +11,7 @@ import {
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
-import { DAY_LIMIT, codeOf, NO_ROW, SLOT_LIMIT, UNIQUE_VIOLATION } from '@/lib/data/limit-errors'
+import { DAY_LIMIT, codeOf, NO_ROW, SLOT_LIMIT, UNIQUE_VIOLATION } from '@/lib/data/db-errors'
 import { queryStatus } from '@/lib/data/query-status'
 import { SLOT_COLUMNS, mealPlanQuery, type Slot } from '@/lib/plan/queries'
 import { MAX_SLOTS_PER_DAY, mealLabel, shiftWeek, type MealType } from '@/lib/plan/week'

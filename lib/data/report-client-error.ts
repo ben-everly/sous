@@ -1,4 +1,4 @@
-import { DAY_LIMIT, KITCHEN_LIMIT, NO_ROW, SLOT_LIMIT, codeOf } from './limit-errors'
+import { DAY_LIMIT, KITCHEN_LIMIT, NO_ROW, SLOT_LIMIT, codeOf } from './db-errors'
 
 const HANDLED_AT_CALL_SITE = new Set<unknown>([NO_ROW, KITCHEN_LIMIT, SLOT_LIMIT, DAY_LIMIT])
 

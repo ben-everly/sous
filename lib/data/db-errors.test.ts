@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { codeOf } from './limit-errors'
+import { codeOf } from './db-errors'
 
 describe('codeOf', () => {
   it('reads the code', () => expect(codeOf({ code: 'SC001' })).toBe('SC001'))
