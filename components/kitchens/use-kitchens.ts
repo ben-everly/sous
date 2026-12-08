@@ -66,7 +66,7 @@ export function useKitchens() {
   }, [queryClient, queryKey])
 
   const insert = useInsertMutation(supabase.from('kitchens'), ['id'], COLUMNS, {
-    meta: { syncs: 'kitchens' },
+    meta: { syncs: 'kitchens', handled: [KITCHEN_LIMIT] },
   })
   const update = useUpdateMutation(supabase.from('kitchens'), ['id'], COLUMNS, {
     meta: { syncs: 'kitchens' },

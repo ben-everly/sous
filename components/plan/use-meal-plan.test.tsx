@@ -589,6 +589,21 @@ describe('useMealPlan', () => {
       expect(mockToast).not.toHaveBeenCalled()
     })
 
+    it('a move rejected with 23505 toasts without reporting the error', async () => {
+      const a = slot(MON, 'dinner')
+      mockSupabase.results.select = { data: [a], error: null }
+      const { result } = await render()
+      mockSupabase.results.update = { data: null, error: { code: '23505', message: 'dup' } }
+      holdReads()
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+      act(() => result.current.move(a, WED, 'lunch'))
+
+      await waitFor(() => expect(mockToast.error).toHaveBeenCalled())
+      expect(spy).not.toHaveBeenCalled()
+      spy.mockRestore()
+    })
+
     it('a zero-row move (slot already gone) toasts nothing and refetches it away', async () => {
       const a = slot(MON, 'dinner')
       mockSupabase.results.select = { data: [a], error: null }
