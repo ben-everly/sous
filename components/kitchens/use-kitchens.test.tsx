@@ -160,6 +160,36 @@ describe('useKitchens', () => {
     expect(result.current.kitchens).toEqual([beach])
   })
 
+  it('a rename matching no row is reported', async () => {
+    const err = { code: 'PGRST116', message: '0 rows' }
+    mockSupabase.results.update = { data: null, error: err }
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { result } = renderUseKitchens()
+    await waitFor(() => expect(result.current.status).toBe('ready'))
+
+    await act(async () => {
+      await result.current.rename('k1', 'Lake House')
+    })
+
+    expect(spy).toHaveBeenCalledWith(expect.objectContaining(err))
+    spy.mockRestore()
+  })
+
+  it('a create rejected at the kitchen limit is not reported', async () => {
+    mockSupabase.results.insert = { data: null, error: { code: 'SC001', message: 'cap' } }
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { result } = renderUseKitchens()
+    await waitFor(() => expect(result.current.status).toBe('ready'))
+
+    await act(async () => {
+      await result.current.create('New')
+    })
+
+    expect(mockToast.error).toHaveBeenCalled()
+    expect(spy).not.toHaveBeenCalled()
+    spy.mockRestore()
+  })
+
   it.each([
     [
       { code: 'SC001', message: 'cap' },

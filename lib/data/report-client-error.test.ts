@@ -24,10 +24,11 @@ describe('reportClientError', () => {
     ['kitchen limit', 'SC001'],
     ['slot limit', 'SC002'],
     ['day limit', 'SC003'],
-  ])('ignores an expected %s (%s)', (_, code) => {
+  ])('logs a %s (%s) no mutation handles', (_, code) => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
-    reportClientError({ code, message: 'expected' })
-    expect(spy).not.toHaveBeenCalled()
+    const err = { code, message: 'unexpected' }
+    reportClientError(err)
+    expect(spy).toHaveBeenCalledWith(err)
   })
 
   it('ignores a code listed in handled', () => {
