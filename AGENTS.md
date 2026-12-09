@@ -18,7 +18,7 @@ Rules for any agent working in `sous`. Follow them at all times.
 │   ├── actions/                     Server Actions (resolve auth, call service, revalidate); no logic
 │   ├── next/                        Next server glue (auth gate, RSC prefetch)
 │   ├── supabase/                    Supabase clients; query-client.ts: QueryClient, error reporting, write sync
-│   ├── data/                        limit-error codes, query status, client/server error reporting
+│   ├── data/                        database error codes, query status, client/server error reporting
 │   └── env.ts                       env validation; `NEXT_PUBLIC_` only for client-safe config, never a secret
 ├── proxy.ts                         Next request proxy (renamed middleware); delegates to lib/supabase/proxy
 ├── types/

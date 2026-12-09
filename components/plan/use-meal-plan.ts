@@ -11,7 +11,7 @@ import {
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
-import { DAY_LIMIT, codeOf, NO_ROW, SLOT_LIMIT, UNIQUE_VIOLATION } from '@/lib/data/limit-errors'
+import { DAY_LIMIT, codeOf, NO_ROW, SLOT_LIMIT, UNIQUE_VIOLATION } from '@/lib/data/db-errors'
 import { queryStatus } from '@/lib/data/query-status'
 import { SLOT_COLUMNS, mealPlanQuery, type Slot } from '@/lib/plan/queries'
 import { MAX_SLOTS_PER_DAY, mealLabel, shiftWeek, type MealType } from '@/lib/plan/week'
@@ -58,7 +58,7 @@ export function useMealPlan(kitchenId: string, start: string) {
   const upsert = useUpsertMutation(supabase.from('meal_plan_slots'), ['id'], SLOT_COLUMNS, {
     onConflict: 'kitchen_id,date,meal_type,recipe_id',
     ignoreDuplicates: true,
-    meta: { syncs: 'meal_plan_slots' },
+    meta: { syncs: 'meal_plan_slots', handled: [SLOT_LIMIT, DAY_LIMIT] },
     onError,
   })
   const add = (date: string, mealType: MealType, recipeId: string) =>
@@ -103,7 +103,10 @@ export function useMealPlan(kitchenId: string, start: string) {
   type Move = [from: Slot, to: Slot]
   const write = {
     mutationKey: MOVE,
-    meta: { syncs: 'meal_plan_slots' as const },
+    meta: {
+      syncs: 'meal_plan_slots' as const,
+      handled: [NO_ROW, DAY_LIMIT, UNIQUE_VIOLATION] as const,
+    },
     mutationFn: async ([, to]: Move) => {
       const { error } = await supabase
         .from('meal_plan_slots')

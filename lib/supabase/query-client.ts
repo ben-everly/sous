@@ -7,6 +7,7 @@ import {
   type Mutation,
   type Query,
 } from '@tanstack/react-query'
+import type { DbErrorCode } from '@/lib/data/db-errors'
 import { reportClientError } from '@/lib/data/report-client-error'
 import type { Database } from '@/types/database.types'
 
@@ -14,7 +15,7 @@ type Table = keyof Database['public']['Tables']
 
 declare module '@tanstack/react-query' {
   interface Register {
-    mutationMeta: { syncs?: Table }
+    mutationMeta: { syncs?: Table; handled?: readonly DbErrorCode[] }
   }
 }
 
@@ -56,7 +57,8 @@ export function createQueryClient() {
   }
 
   const mutationCache = new MutationCache({
-    onError: reportClientError,
+    onError: (error, _variables, _result, mutation) =>
+      reportClientError(error, mutation.meta?.handled),
     onMutate: (variables, mutation) => {
       const table = mutation.meta?.syncs
       if (!table) return
@@ -71,7 +73,7 @@ export function createQueryClient() {
   mutationCache.subscribe((e) => e.type === 'removed' && release(e.mutation))
 
   const client: QueryClient = new QueryClient({
-    queryCache: new QueryCache({ onError: reportClientError }),
+    queryCache: new QueryCache({ onError: (error) => reportClientError(error) }),
     mutationCache,
     defaultOptions: {
       queries: { refetchOnMount: idle, refetchOnWindowFocus: idle, refetchOnReconnect: idle },

@@ -271,6 +271,18 @@ describe('useMealPlan', () => {
     await waitFor(() => expect(mockToast.error).toHaveBeenCalledWith(message))
   })
 
+  it('an add rejected at the slot limit is not reported', async () => {
+    const { result } = await render()
+    mockSupabase.results.insert = { data: null, error: { code: 'SC002', message: 'full' } }
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    act(() => result.current.add('2026-10-14', 'lunch', 'r9'))
+
+    await waitFor(() => expect(mockToast.error).toHaveBeenCalled())
+    expect(spy).not.toHaveBeenCalled()
+    spy.mockRestore()
+  })
+
   it('remove drops the slot', async () => {
     const a = slot('2026-10-12', 'dinner')
     const b = slot('2026-10-12', 'dinner')
@@ -589,16 +601,34 @@ describe('useMealPlan', () => {
       expect(mockToast).not.toHaveBeenCalled()
     })
 
+    it('a move rejected with 23505 toasts without reporting the error', async () => {
+      const a = slot(MON, 'dinner')
+      mockSupabase.results.select = { data: [a], error: null }
+      const { result } = await render()
+      mockSupabase.results.update = { data: null, error: { code: '23505', message: 'dup' } }
+      holdReads()
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+      act(() => result.current.move(a, WED, 'lunch'))
+
+      await waitFor(() => expect(mockToast.error).toHaveBeenCalled())
+      expect(spy).not.toHaveBeenCalled()
+      spy.mockRestore()
+    })
+
     it('a zero-row move (slot already gone) toasts nothing and refetches it away', async () => {
       const a = slot(MON, 'dinner')
       mockSupabase.results.select = { data: [a], error: null }
       const { result, queryClient } = await render()
       mockSupabase.results.update = serve()
       mockSupabase.results.select = { data: [], error: null }
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
       act(() => result.current.move(a, WED, 'lunch'))
 
       await waitFor(() => expect(queryClient.isMutating()).toBe(0))
+      expect(spy).not.toHaveBeenCalled()
+      spy.mockRestore()
       await waitFor(() => expect(result.current.slotsFor(WED, 'lunch')).toEqual([]))
       expect(result.current.slotsFor(MON, 'dinner')).toEqual([])
       expect(mockToast.error).not.toHaveBeenCalled()

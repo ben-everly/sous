@@ -9,6 +9,8 @@ import {
   type QueryClient,
 } from '@tanstack/react-query'
 import type { Database } from '@/types/database.types'
+import { NO_ROW } from '@/lib/data/db-errors'
+import { reportClientError } from '@/lib/data/report-client-error'
 import { createQueryClient, isSyncing } from './query-client'
 
 vi.mock('@/lib/data/report-client-error')
@@ -286,5 +288,26 @@ describe('isSyncing', () => {
     write({ id: 'b' })
     await flush()
     expect(isSyncing(client, 'kitchens')).toBe(false)
+  })
+})
+
+describe('error reporting', () => {
+  it("passes a failing mutation's meta.handled to reportClientError", async () => {
+    const error = { code: NO_ROW }
+    await new MutationObserver<unknown, unknown, unknown>(client, {
+      mutationFn: () => Promise.reject(error),
+      meta: { handled: [NO_ROW] },
+    })
+      .mutate({ id: 'a' })
+      .catch(() => {})
+    expect(reportClientError).toHaveBeenCalledWith(error, [NO_ROW])
+  })
+
+  it('passes only the error for a failing query', async () => {
+    const error = new Error('boom')
+    await client
+      .fetchQuery({ queryKey: ['q'], queryFn: () => Promise.reject(error), retry: false })
+      .catch(() => {})
+    expect(reportClientError).toHaveBeenCalledWith(error)
   })
 })

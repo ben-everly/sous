@@ -13,7 +13,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { isSyncing } from '@/lib/supabase/query-client'
-import { KITCHEN_LIMIT, codeOf } from '@/lib/data/limit-errors'
+import { KITCHEN_LIMIT, codeOf } from '@/lib/data/db-errors'
 import { queryStatus } from '@/lib/data/query-status'
 import { kitchenLabel } from '@/lib/kitchens/kitchen-label'
 import { liveKitchens } from '@/lib/kitchens/current-kitchen'
@@ -66,7 +66,7 @@ export function useKitchens() {
   }, [queryClient, queryKey])
 
   const insert = useInsertMutation(supabase.from('kitchens'), ['id'], COLUMNS, {
-    meta: { syncs: 'kitchens' },
+    meta: { syncs: 'kitchens', handled: [KITCHEN_LIMIT] },
   })
   const update = useUpdateMutation(supabase.from('kitchens'), ['id'], COLUMNS, {
     meta: { syncs: 'kitchens' },

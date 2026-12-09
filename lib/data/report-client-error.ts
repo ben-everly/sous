@@ -1,6 +1,4 @@
-import { DAY_LIMIT, KITCHEN_LIMIT, NO_ROW, SLOT_LIMIT, codeOf } from './limit-errors'
-
-const HANDLED_AT_CALL_SITE = new Set<unknown>([NO_ROW, KITCHEN_LIMIT, SLOT_LIMIT, DAY_LIMIT])
+import { codeOf, type DbErrorCode } from './db-errors'
 
 // The single seam for reporting client-side data failures, wired to both the QueryClient's
 // QueryCache.onError and MutationCache.onError: swap the console for real error reporting (e.g. Sentry)
@@ -9,7 +7,8 @@ const HANDLED_AT_CALL_SITE = new Set<unknown>([NO_ROW, KITCHEN_LIMIT, SLOT_LIMIT
 // otherwise be silent.
 // Before sending anywhere off-device, scrub: a PostgREST error's message/details/hint can carry row and
 // column values, so report code plus a static category, not the raw fields.
-export function reportClientError(error: unknown) {
-  if (HANDLED_AT_CALL_SITE.has(codeOf(error))) return
+export function reportClientError(error: unknown, handled?: readonly DbErrorCode[]) {
+  const code = codeOf(error)
+  if ((handled as readonly unknown[] | undefined)?.includes(code)) return
   console.error(error)
 }
