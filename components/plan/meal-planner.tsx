@@ -55,6 +55,19 @@ const SENSORS = [
   },
 ]
 
+function Day({ date, today, children }: { date: string; today: string; children: ReactNode }) {
+  return (
+    <section className={cn(DAY, 'relative pb-0')}>
+      <Strip>
+        <div className="z-10 flex w-8 shrink-0 snap-start flex-col items-start justify-center bg-inherit md:sticky md:left-0 md:w-16.5 md:pl-2.5">
+          <DateLabel date={date} isToday={date === today} />
+        </div>
+        {children}
+      </Strip>
+    </section>
+  )
+}
+
 function Skeleton() {
   return (
     <div role="status" className={DAYS}>
@@ -296,26 +309,21 @@ function Planner({ today }: { today: string }) {
             className={cn(DAYS, 'transition-opacity', plan.stale && 'opacity-50')}
           >
             {shownDates.map((date) => (
-              <section key={date} className={cn(DAY, 'relative pb-0')}>
-                <Strip>
-                  <div className="z-10 flex w-8 shrink-0 snap-start flex-col items-start justify-center bg-inherit md:sticky md:left-0 md:w-16.5 md:pl-2.5">
-                    <DateLabel date={date} isToday={date === today} />
-                  </div>
-                  {MEAL_TYPES.map((meal) => (
-                    <MealCell
-                      key={meal}
-                      date={date}
-                      mealType={meal}
-                      slots={plan.slotsFor(date, meal)}
-                      week={weekSlots}
-                      full={plan.dayFull(date)}
-                      onAdd={(recipeId) => void plan.add(date, meal, recipeId)}
-                      onRemove={(slot) => void plan.remove(slot)}
-                      moving={plan.moving}
-                    />
-                  ))}
-                </Strip>
-              </section>
+              <Day key={date} date={date} today={today}>
+                {MEAL_TYPES.map((meal) => (
+                  <MealCell
+                    key={meal}
+                    date={date}
+                    mealType={meal}
+                    slots={plan.slotsFor(date, meal)}
+                    week={weekSlots}
+                    full={plan.dayFull(date)}
+                    onAdd={(recipeId) => void plan.add(date, meal, recipeId)}
+                    onRemove={(slot) => void plan.remove(slot)}
+                    moving={plan.moving}
+                  />
+                ))}
+              </Day>
             ))}
           </div>
           {/* The strips clip their overflow, so the dragged card is drawn above them. */}
