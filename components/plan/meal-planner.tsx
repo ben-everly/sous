@@ -234,7 +234,7 @@ function ScrollArrow({
       aria-label={`Scroll ${side}`}
       onClick={onClick}
       className={cn(
-        'absolute top-1/2 z-20 hidden size-8 -translate-y-1/2 rounded-full p-0 opacity-0 shadow-sm transition-opacity group-hover/strip:opacity-100 mouse:flex',
+        'bg-popover absolute top-1/2 z-20 hidden size-8 -translate-y-1/2 rounded-full p-0 opacity-0 shadow-sm transition-opacity group-hover/strip:opacity-100 mouse:flex',
         className,
       )}
     >

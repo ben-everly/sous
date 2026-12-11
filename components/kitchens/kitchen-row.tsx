@@ -6,7 +6,8 @@ import { Button } from '@/components/ui/button'
 import { KitchenNameForm } from './kitchen-name-form'
 import type { Kitchen } from '@/lib/kitchens/types'
 
-export const LIST = 'divide-y rounded-md border'
+// White against the tinted page, like the cards elsewhere.
+export const LIST = 'bg-card divide-y rounded-md border'
 
 export function KitchenRow({
   kitchen,

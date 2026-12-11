@@ -108,7 +108,7 @@ export function MealCell({ date, mealType, slots, week, full, onAdd, onRemove, m
   )
   const dim = cn('transition-opacity', refused && 'opacity-40')
   const badge = reason && (
-    <span className="bg-background ring-foreground/10 pointer-events-none absolute top-1/2 left-1/2 z-1 -translate-1/2 rounded-full px-2 py-0.5 text-xs whitespace-nowrap shadow-sm ring-1">
+    <span className="bg-popover ring-foreground/10 pointer-events-none absolute top-1/2 left-1/2 z-1 -translate-1/2 rounded-full px-2 py-0.5 text-xs whitespace-nowrap shadow-sm ring-1">
       {reason}
     </span>
   )
