@@ -206,10 +206,9 @@ describe('MealPlanner', () => {
       expect(screen.getByRole('status')).toBe(status)
       expect(status).toHaveTextContent('Loading week')
       expect(screen.getAllByRole('heading', { level: 2 })[0]).toHaveTextContent('October 11')
-      expect(screen.getByRole('button', { name: 'Show Monday' })).toHaveTextContent('Pie 1')
       const grid = container.querySelector('[aria-busy="true"]')
       expect(grid).toHaveAttribute('inert')
-      expect(grid).toContainElement(screen.getByRole('button', { name: 'Show Monday' }))
+      expect(grid).toContainElement(screen.getByRole('link', { name: 'Pie 1' }))
     })
 
     it('shows the new week and empties the status once fresh', () => {
@@ -238,51 +237,10 @@ describe('MealPlanner', () => {
     expect(heads.filter((h) => h.hasAttribute('aria-current'))).toEqual([])
   })
 
-  it('gives every meal from today on an add button', () => {
+  it('gives every meal an add button', () => {
     render(<MealPlanner />)
-    expect(screen.getAllByRole('button', { name: /^Add recipe to / })).toHaveLength(6)
-    expect(screen.getByRole('button', { name: 'Add recipe to Friday dinner' })).toBeTruthy()
-  })
-
-  it('collapses past days in the current week until shown', () => {
-    plan({
-      slotsFor: (d: string, m: string) => (d === '2026-10-12' && m === 'dinner' ? [slot(1)] : []),
-    })
-    render(<MealPlanner />)
-    expect(screen.getByRole('button', { name: 'Show Monday' })).toHaveTextContent('Pie 1')
-    expect(screen.getByRole('button', { name: 'Show Sunday' })).toHaveTextContent('Nothing planned')
-    expect(screen.queryByRole('button', { name: 'Add recipe to Monday dinner' })).toBeNull()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Show Monday' }))
-    expect(screen.getByRole('button', { name: 'Add recipe to Monday dinner' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Hide Monday' }))
-    expect(screen.queryByRole('button', { name: 'Add recipe to Monday dinner' })).toBeNull()
-  })
-
-  it('expands all past days in a past week with no fold buttons', () => {
-    mocks.search = 'week=2026-10-04'
-    plan({
-      slotsFor: (d: string, m: string) => (d === '2026-10-05' && m === 'dinner' ? [slot(1)] : []),
-    })
-    render(<MealPlanner />)
-    const addButtons = screen.getAllByRole('button', { name: /^Add recipe to / })
-    expect(addButtons).toHaveLength(21)
-    expect(screen.queryByRole('button', { name: /^Show .+$/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /^Hide .+$/ })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Add recipe to Sunday dinner' })).toBeTruthy()
-  })
-
-  it('expands all days in a future week with no fold buttons', () => {
-    mocks.search = 'week=2026-10-25'
-    plan({
-      slotsFor: (d: string, m: string) => (d === '2026-10-26' && m === 'dinner' ? [slot(1)] : []),
-    })
-    render(<MealPlanner />)
-    const addButtons = screen.getAllByRole('button', { name: /^Add recipe to / })
-    expect(addButtons).toHaveLength(21)
-    expect(screen.queryByRole('button', { name: /^Show .+$/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /^Hide .+$/ })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Add recipe to Monday dinner' })).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: /^Add recipe to / })).toHaveLength(21)
+    expect(screen.getByRole('button', { name: 'Add recipe to Sunday breakfast' })).toBeTruthy()
   })
 
   it.each([
