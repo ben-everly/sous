@@ -182,11 +182,16 @@ describe('MealCell', () => {
     expect(screen.queryByText('Day full (100 max)')).toBeNull()
   })
 
-  it('disables add and shows the hint when the day is full', () => {
+  it('swaps add for the hint when the day is full', () => {
     setup([slot(1)], { full: true })
-    expect(
-      screen.getByRole('button', { name: 'Add recipe to Sunday dinner' }).hasAttribute('disabled'),
-    ).toBe(true)
+    expect(screen.queryByRole('button', { name: 'Add recipe to Sunday dinner' })).toBeNull()
     expect(screen.getByText('Day full (100 max)')).toBeTruthy()
+  })
+
+  it("disables an empty meal's add when the day is full", () => {
+    setup([], { full: true })
+    expect(
+      screen.getByRole('button', { name: /Add recipe to Sunday dinner/ }).hasAttribute('disabled'),
+    ).toBe(true)
   })
 })

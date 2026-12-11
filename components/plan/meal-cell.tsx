@@ -10,7 +10,14 @@ import { landingIndex, moveBlock, REASON } from '@/lib/plan/move'
 import { cn } from '@/lib/utils'
 import { MAX_SLOTS_PER_DAY, mealLabel, type MealType } from '@/lib/plan/week'
 
-export const CARD = 'aspect-4/3 w-21 rounded-lg md:w-32'
+const WIDTH = 'w-21 md:w-33'
+export const CARD = `aspect-3/2 rounded-lg ${WIDTH}`
+// A meal's label and cards on one tinted ground, so each meal reads as one object.
+export const TRAY =
+  'bg-foreground/2 relative flex shrink-0 items-stretch gap-0.5 rounded-xl p-1 md:gap-1'
+// Turned to read bottom to top beside the cards, so the label costs no row of its own.
+export const SPINE =
+  'text-foreground/70 w-4 text-center md:w-5 text-xs font-medium capitalize rotate-180 [writing-mode:vertical-rl]'
 
 type Props = {
   date: string
@@ -26,7 +33,10 @@ type Props = {
 export function CardFace({ name }: { name: string }) {
   return (
     <>
-      <Utensils aria-hidden className="text-muted-foreground/60 size-4 md:mb-6 md:size-5" />
+      <Utensils
+        aria-hidden
+        className="text-muted-foreground/60 absolute top-2 left-2 size-4 max-md:hidden"
+      />
       <div className="absolute inset-x-0 bottom-0 px-2 pb-1.5">
         <p className="line-clamp-2 text-xs leading-snug font-medium">{name}</p>
       </div>
@@ -38,8 +48,7 @@ export function CardFace({ name }: { name: string }) {
 const FOCUS =
   'rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset'
 
-export const FACE =
-  'bg-foreground/8 relative grid size-full place-items-center max-md:content-start max-md:pt-2'
+export const FACE = 'ring-foreground/10 relative block size-full rounded-lg ring-1 ring-inset'
 
 function Card({
   slot,
@@ -58,7 +67,7 @@ function Card({
     <li
       className={cn(
         CARD,
-        'group/slot relative snap-start overflow-hidden transition-opacity',
+        'group/slot bg-card relative snap-start overflow-hidden shadow-xs transition-opacity',
         isDragging && 'opacity-40',
       )}
     >
@@ -113,10 +122,16 @@ export function MealCell({ date, mealType, slots, week, full, onAdd, onRemove, m
     </span>
   )
   const ghost = isDropTarget && block === null && dragged && (
-    <div aria-hidden className={cn(FACE, 'rounded-lg opacity-50')}>
+    <div aria-hidden className={cn(FACE, 'opacity-50')}>
       <CardFace name={dragged.recipes.name} />
     </div>
   )
+
+  const picker = {
+    planned: slots.map((slot) => slot.recipe_id),
+    label: `Add recipe to ${meal}`,
+    onPick: onAdd,
+  }
 
   const title = (
     <span className="text-muted-foreground flex h-6 items-center gap-1 text-xs font-normal capitalize">
@@ -124,12 +139,6 @@ export function MealCell({ date, mealType, slots, week, full, onAdd, onRemove, m
       {!full && <Plus className="size-3.5" />}
     </span>
   )
-  const picker = {
-    disabled: full,
-    planned: slots.map((slot) => slot.recipe_id),
-    label: `Add recipe to ${meal}`,
-    onPick: onAdd,
-  }
   // No ring on the button itself: the strip would clip its outer ring at the top edge.
   const pickerClass =
     'group/add h-auto p-0 hover:bg-transparent focus-visible:ring-0 dark:hover:bg-transparent'
@@ -144,7 +153,11 @@ export function MealCell({ date, mealType, slots, week, full, onAdd, onRemove, m
         {badge}
         {/* Over the empty slot, not inside it: the slot is a button, which can't hold the card's blocks. */}
         {ghost && <div className={cn(CARD, 'absolute bottom-0 left-0')}>{ghost}</div>}
-        <RecipePicker {...picker} className={cn(pickerClass, dim, 'flex-col items-start gap-1')}>
+        <RecipePicker
+          {...picker}
+          disabled={full}
+          className={cn(pickerClass, dim, 'flex-col items-start gap-1')}
+        >
           {title}
           <span
             className={cn(
@@ -168,7 +181,8 @@ export function MealCell({ date, mealType, slots, week, full, onAdd, onRemove, m
       moving={moving(slot.id)}
     />
   ))
-  // Mounted for the whole drag so it can widen and collapse, sliding the next cards over.
+  // Mounted for the whole drag so it can widen and collapse, sliding the next cards over. Its
+  // negative margin cancels its gap while collapsed, so starting a drag never shifts the row.
   if (dragged && block === null)
     cards.splice(
       landingIndex(dragged, slots),
@@ -178,7 +192,7 @@ export function MealCell({ date, mealType, slots, week, full, onAdd, onRemove, m
         aria-hidden
         className={cn(
           'shrink-0 overflow-hidden transition-[width,margin] duration-200',
-          ghost ? 'w-21 md:w-32' : '-ml-2 w-0',
+          ghost ? WIDTH : '-ml-1 w-0',
         )}
       >
         {ghost && <div className={CARD}>{ghost}</div>}
@@ -186,25 +200,34 @@ export function MealCell({ date, mealType, slots, week, full, onAdd, onRemove, m
     )
 
   return (
-    <div ref={ref} data-drop-target={isDropTarget || undefined} className={root}>
+    <div
+      ref={ref}
+      data-drop-target={isDropTarget || undefined}
+      className={cn(root, TRAY, 'snap-start')}
+    >
       {badge}
-      <div className={cn(dim, 'mb-1 flex items-center gap-2')}>
-        {/* The extended hit area keeps the small label an easy tap target. */}
-        <RecipePicker
-          {...picker}
-          className={cn(
-            pickerClass,
-            'hover:[&>span]:text-foreground relative -mx-1 rounded-md px-1 after:absolute after:-inset-2',
-            FOCUS,
+      <span className={cn(dim, SPINE)}>{mealType}</span>
+      <ul className={cn(dim, 'flex gap-1')}>
+        {cards}
+        <li>
+          {full ? (
+            <span className="text-muted-foreground flex h-full items-center text-xs">
+              Day full ({MAX_SLOTS_PER_DAY} max)
+            </span>
+          ) : (
+            <RecipePicker
+              {...picker}
+              // As tall as the cards, which a long meal label can stretch.
+              className={cn(
+                'text-muted-foreground hover:bg-foreground/5 hover:text-foreground h-full w-8 p-0 mouse:opacity-30 mouse:group-hover/day:opacity-100 mouse:focus-visible:opacity-100',
+                FOCUS,
+              )}
+            >
+              <Plus />
+            </RecipePicker>
           )}
-        >
-          {title}
-        </RecipePicker>
-        {full && (
-          <span className="text-muted-foreground text-xs">Day full ({MAX_SLOTS_PER_DAY} max)</span>
-        )}
-      </div>
-      <ul className={cn(dim, 'flex gap-2')}>{cards}</ul>
+        </li>
+      </ul>
     </div>
   )
 }

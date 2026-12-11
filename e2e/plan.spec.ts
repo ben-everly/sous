@@ -207,6 +207,8 @@ test('plan: dragging to the edge of a day scrolls it to reach later meals', asyn
 
   const link = page.getByRole('link', { name: 'Ambrosia', exact: true })
   const dinner = page.getByRole('button', { name: 'Add recipe to Monday dinner' })
+  // Adding scrolls the strip to the new card, past Ambrosia.
+  await link.scrollIntoViewIfNeeded()
   await expect(dinner).not.toBeInViewport()
   const from = (await link.boundingBox())!
   // Onto the scroll arrow from above the strip; the arrow must let auto-scroll see the strip under it.
