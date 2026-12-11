@@ -35,7 +35,7 @@ import {
 } from '@/lib/plan/week'
 import { cn } from '@/lib/utils'
 
-const DAY = 'bg-card flex min-w-0 p-2.5'
+const DAY = 'bg-background flex min-w-0 p-2.5'
 // The negative margin keeps the days' content aligned with the header.
 const DAYS = 'divide-foreground/8 mt-6 -mx-2.5 grid divide-y'
 // Opaque, so the pinned date (which inherits it) hides cards scrolling beneath; light enough
