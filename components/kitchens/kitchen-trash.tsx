@@ -17,6 +17,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import type { Kitchen } from '@/lib/kitchens/types'
+import { LIST } from './kitchen-row'
 
 export function KitchenTrash({
   deleted,
@@ -65,7 +66,7 @@ export function KitchenTrash({
             </p>
           )}
           {deleted.length > 0 && (
-            <ul className="divide-y rounded-md border">
+            <ul className={LIST}>
               {deleted.map((k) => {
                 const label = kitchenLabel(k.name)
                 return (
