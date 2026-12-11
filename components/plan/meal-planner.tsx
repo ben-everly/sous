@@ -10,7 +10,7 @@ import {
   useDragOperation,
 } from '@dnd-kit/react'
 import { useDragPlugins } from './drag-announcements'
-import { CARD, CardFace, FACE, MealCell } from './meal-cell'
+import { CARD, CardFace, FACE, MealCell, SPINE, TRAY } from './meal-cell'
 import { StepKeyboardSensor } from './step-keyboard-sensor'
 import { useMealPlan } from './use-meal-plan'
 import { useCurrentKitchen } from '@/components/kitchens/current-kitchen'
@@ -71,23 +71,21 @@ function Day({ date, today, children }: { date: string; today: string; children:
   )
 }
 
-function Skeleton() {
+function Skeleton({ dates, today }: { dates: string[]; today: string }) {
   return (
-    <div role="status" className={DAYS}>
-      <span className="sr-only">Loading plan</span>
-      {Array.from({ length: 7 }, (_, i) => (
-        <div key={i} aria-hidden className="flex min-w-0 animate-pulse gap-3 p-2.5 md:gap-5">
-          <div className="flex w-8 shrink-0 flex-col justify-center gap-2.5 md:w-14 md:pl-0.5">
-            <div className="bg-muted h-5 w-6 rounded md:h-7 md:w-8" />
-            <div className="bg-muted h-3 w-7 rounded" />
-          </div>
+    <div className={DAYS}>
+      <span role="status" className="sr-only">
+        Loading plan
+      </span>
+      {dates.map((date) => (
+        <Day key={date} date={date} today={today}>
           {MEAL_TYPES.map((meal) => (
-            <div key={meal} className="flex flex-col gap-2 pt-1.5 pb-2.5">
-              <div className="bg-muted h-3 w-14 rounded" />
-              <div className={cn(CARD, 'bg-muted')} />
+            <div key={meal} className={cn(TRAY, 'animate-pulse')}>
+              <span className={SPINE} />
+              <div className={cn(CARD, 'bg-foreground/4')} />
             </div>
           ))}
-        </div>
+        </Day>
       ))}
     </div>
   )
@@ -295,7 +293,7 @@ function Planner({ today }: { today: string }) {
   return (
     <>
       <Header start={start} today={today} go={go} busy={plan.stale} />
-      {plan.status === 'loading' && <Skeleton />}
+      {plan.status === 'loading' && <Skeleton dates={shownDates} today={today} />}
       {plan.status === 'error' && (
         <LoadError message="Could not load your plan." onRetry={plan.retry} />
       )}
