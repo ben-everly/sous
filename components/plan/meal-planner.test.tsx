@@ -243,6 +243,22 @@ describe('MealPlanner', () => {
     expect(screen.getByRole('button', { name: 'Add recipe to Sunday breakfast' })).toBeTruthy()
   })
 
+  const weeks: [string, string, number][] = [
+    ['the current week', '', 5],
+    ['a past week', 'week=2026-10-04', 7],
+    ['a future week', 'week=2026-10-25', 0],
+  ]
+  it.each(
+    (['ready', 'loading'] as const).flatMap((status) =>
+      weeks.map(([week, search, count]) => [week, status, search, count] as const),
+    ),
+  )('mutes the past dates of %s while %s', (_, status, search, count) => {
+    mocks.search = search
+    plan({ status })
+    const { container } = render(<MealPlanner />)
+    expect(container.querySelectorAll('section[data-past]')).toHaveLength(count)
+  })
+
   it.each([
     ['left', -400],
     ['right', 400],

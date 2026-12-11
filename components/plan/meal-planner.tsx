@@ -56,6 +56,7 @@ const SENSORS = [
 function Day({ date, today, children }: { date: string; today: string; children: ReactNode }) {
   return (
     <section
+      data-past={date < today || undefined}
       data-today={date === today || undefined}
       className={cn(
         'group/day relative flex min-w-0 px-2.5 max-md:flex-col max-md:pt-2 md:gap-4',
@@ -169,7 +170,7 @@ function DateLabel({ date, isToday }: { date: string; isToday?: boolean }) {
             'grid place-items-center text-sm leading-none font-semibold tabular-nums',
             // As wide as today's circle, so the circle stays inside the date column and the
             // digits centre in it whatever their count.
-            'w-6 md:w-11 md:text-3xl',
+            'group-data-past/day:text-muted-foreground w-6 md:w-11 md:text-3xl',
             // The circle is drawn behind the digits; on desktop the box grows to it, so today's
             // label centres on the row by what's seen, not by the digits alone.
             'md:group-data-today/day:h-11',
