@@ -55,7 +55,14 @@ const SENSORS = [
 
 function Day({ date, today, children }: { date: string; today: string; children: ReactNode }) {
   return (
-    <section className="relative flex min-w-0 px-2.5 max-md:flex-col max-md:pt-2 md:gap-4">
+    <section
+      data-today={date === today || undefined}
+      className={cn(
+        'group/day relative flex min-w-0 px-2.5 max-md:flex-col max-md:pt-2 md:gap-4',
+        date === today &&
+          'bg-foreground/3 before:bg-foreground/70 before:absolute before:inset-y-0 before:left-0 before:z-30 before:w-0.5',
+      )}
+    >
       <div className="flex shrink-0 items-center md:w-14">
         <DateLabel date={date} isToday={date === today} />
       </div>
@@ -170,7 +177,9 @@ function DateLabel({ date, isToday }: { date: string; isToday?: boolean }) {
           {/* Trims to the digits, so they line up with the cards and centre in the circle. */}
           <span className="[text-box:trim-both_cap_alphabetic]">{day}</span>
         </span>
-        <span className="text-muted-foreground text-sm max-md:text-xs">{weekday}</span>
+        <span className="text-muted-foreground group-data-today/day:text-foreground/70 text-sm max-md:text-xs">
+          {weekday}
+        </span>
       </span>
     </h2>
   )
