@@ -342,7 +342,7 @@ function Planner({ today }: { today: string }) {
               <div
                 className={cn(
                   CARD,
-                  'bg-card scale-103 overflow-hidden shadow-lg transition-[scale,box-shadow] starting:scale-100 starting:shadow-none',
+                  'bg-card scale-108 overflow-hidden shadow-xl transition-[scale,box-shadow] starting:scale-105 starting:shadow-lg',
                 )}
               >
                 <div className={FACE}>

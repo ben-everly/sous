@@ -70,7 +70,9 @@ function Card({
     <li
       className={cn(
         CARD,
-        'group/slot bg-card relative snap-start overflow-hidden shadow-xs transition-opacity',
+        'group/slot bg-card relative snap-start overflow-hidden shadow-xs transition-[opacity,box-shadow,scale,translate] duration-200 ease-out',
+        'hover:z-10 hover:shadow-lg has-focus-visible:z-10 has-focus-visible:shadow-lg',
+        'motion-safe:hover:-translate-y-0.5 motion-safe:hover:scale-105 motion-safe:has-focus-visible:-translate-y-0.5 motion-safe:has-focus-visible:scale-105',
         isDragging && 'opacity-40',
       )}
     >
