@@ -33,8 +33,6 @@ import {
 } from '@/lib/plan/week'
 import { cn } from '@/lib/utils'
 
-// Opaque, so the pinned date (which inherits it) hides cards scrolling beneath.
-const DAY = 'bg-background flex min-w-0 p-2.5'
 // The negative margin keeps the days' content aligned with the header.
 const DAYS = 'divide-foreground/8 mt-6 -mx-2.5 grid divide-y'
 
@@ -57,13 +55,11 @@ const SENSORS = [
 
 function Day({ date, today, children }: { date: string; today: string; children: ReactNode }) {
   return (
-    <section className={cn(DAY, 'relative pb-0')}>
-      <Strip>
-        <div className="z-10 flex w-8 shrink-0 snap-start flex-col items-start justify-center bg-inherit md:sticky md:left-0 md:w-16.5 md:pl-2.5">
-          <DateLabel date={date} isToday={date === today} />
-        </div>
-        {children}
-      </Strip>
+    <section className="relative flex min-w-0 px-2.5 max-md:flex-col max-md:pt-2 md:gap-4">
+      <div className="flex shrink-0 items-center md:w-14">
+        <DateLabel date={date} isToday={date === today} />
+      </div>
+      <Strip>{children}</Strip>
     </section>
   )
 }
@@ -73,7 +69,7 @@ function Skeleton() {
     <div role="status" className={DAYS}>
       <span className="sr-only">Loading plan</span>
       {Array.from({ length: 7 }, (_, i) => (
-        <div key={i} aria-hidden className={cn(DAY, 'animate-pulse gap-3 md:gap-5')}>
+        <div key={i} aria-hidden className="flex min-w-0 animate-pulse gap-3 p-2.5 md:gap-5">
           <div className="flex w-8 shrink-0 flex-col justify-center gap-2.5 md:w-14 md:pl-0.5">
             <div className="bg-muted h-5 w-6 rounded md:h-7 md:w-8" />
             <div className="bg-muted h-3 w-7 rounded" />
@@ -159,16 +155,16 @@ function DateLabel({ date, isToday }: { date: string; isToday?: boolean }) {
   return (
     <h2 aria-current={isToday ? 'date' : undefined} className="shrink-0">
       <span className="sr-only">{full}</span>
-      <span aria-hidden className="flex flex-col items-center gap-2.5 md:gap-4">
+      <span aria-hidden className="flex flex-row-reverse items-center gap-1 md:flex-col md:gap-4">
         <span
           className={cn(
-            'grid place-items-center text-xl leading-none font-semibold tabular-nums',
+            'grid place-items-center text-sm leading-none font-semibold tabular-nums',
             // As wide as today's circle, so the circle stays inside the date column and the
             // digits centre in it whatever their count.
-            'w-8 md:w-11 md:text-3xl',
+            'w-6 md:w-11 md:text-3xl',
             // Drawn behind the digits so today lays out exactly like the other days.
             isToday &&
-              'text-background relative isolate before:absolute before:top-1/2 before:left-1/2 before:-z-10 before:size-8 before:-translate-1/2 before:rounded-full before:bg-foreground/70 md:before:size-11',
+              'text-background relative isolate before:absolute before:top-1/2 before:left-1/2 before:-z-10 before:size-6 before:-translate-1/2 before:rounded-full before:bg-foreground/70 md:before:size-11',
           )}
         >
           {/* Trims to the digits, so they line up with the cards and centre in the circle. */}
@@ -190,11 +186,11 @@ function Strip({ children }: { children: ReactNode }) {
     ref.current?.scrollBy({ left: dir * ref.current.clientWidth * 0.8, behavior: 'smooth' })
 
   return (
-    <div className="group/strip relative -mx-2.5 flex min-w-0 flex-1 bg-inherit [timeline-scope:--strip] md:mr-0">
+    <div className="group/strip relative -mx-2.5 flex min-w-0 flex-1 [timeline-scope:--strip] md:mx-0">
       <div
         ref={ref}
         className={cn(
-          'flex min-w-0 flex-1 snap-x scroll-px-2.5 gap-3 overflow-x-auto bg-inherit px-2.5 pb-2.5 [scroll-timeline:--strip_x] [scrollbar-width:none] max-md:snap-mandatory md:scroll-pl-21.5 md:gap-5 md:px-0',
+          'flex min-w-0 flex-1 snap-x scroll-px-2.5 gap-3 overflow-x-auto px-2.5 py-2.5 [scroll-timeline:--strip_x] [scrollbar-width:none] max-md:snap-mandatory md:scroll-px-0 md:gap-5 md:px-0',
           // Auto-scroll moves a few pixels at a time, which snapping would pull straight back.
           dragging && 'snap-none',
         )}
@@ -204,7 +200,7 @@ function Strip({ children }: { children: ReactNode }) {
       <ScrollArrow
         side="left"
         onClick={() => scroll(-1)}
-        className={cn('scroll-arrow-left left-1 md:left-17.5', arrow)}
+        className={cn('scroll-arrow-left left-1', arrow)}
       />
       <ScrollArrow
         side="right"

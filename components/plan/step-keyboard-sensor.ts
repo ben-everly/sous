@@ -42,7 +42,6 @@ export class StepKeyboardSensor extends KeyboardSensor {
     const cell = registry.droppables.get(`${date}:${mealType}`)?.element
     if (!cell) return
     this.at = next
-    // Honours the strip's scroll padding, so the cell's start clears the sticky date.
     cell.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     const { left, top, width, height } = cell.getBoundingClientRect()
     // Near the cell's start: a full meal runs past the strip's visible edge.
