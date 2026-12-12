@@ -181,7 +181,7 @@ function Strip({ children }: { children: ReactNode }) {
       <div
         ref={ref}
         className={cn(
-          'scroll-fade-x flex min-w-0 flex-1 snap-x scroll-px-2.5 gap-3 overflow-x-auto bg-inherit px-2.5 pb-2.5 [scroll-timeline:--strip_x] [scrollbar-width:none] max-md:snap-mandatory md:scroll-pl-21.5 md:gap-5 md:px-0 md:[--scroll-fade-inset:calc(var(--spacing)*16.5)]',
+          'flex min-w-0 flex-1 snap-x scroll-px-2.5 gap-3 overflow-x-auto bg-inherit px-2.5 pb-2.5 [scroll-timeline:--strip_x] [scrollbar-width:none] max-md:snap-mandatory md:scroll-pl-21.5 md:gap-5 md:px-0',
           // Auto-scroll moves a few pixels at a time, which snapping would pull straight back.
           dragging && 'snap-none',
         )}
