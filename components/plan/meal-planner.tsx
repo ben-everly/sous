@@ -237,18 +237,18 @@ function ScrollArrow({
   const Icon = side === 'left' ? ChevronLeft : ChevronRight
   return (
     <Button
-      variant="outline"
+      variant="ghost"
       size="sm"
       aria-hidden
       tabIndex={-1}
       aria-label={`Scroll ${side}`}
       onClick={onClick}
       className={cn(
-        'bg-popover absolute top-1/2 z-20 hidden size-8 -translate-y-1/2 rounded-full p-0 opacity-0 shadow-sm transition-opacity group-hover/strip:opacity-100 mouse:flex',
+        'bg-popover/80 ring-foreground/10 absolute top-1/2 z-20 hidden size-9 -translate-y-1/2 rounded-full p-0 opacity-0 shadow-md ring-1 backdrop-blur-sm transition-opacity group-hover/strip:opacity-100 mouse:flex',
         className,
       )}
     >
-      <Icon />
+      <Icon className="size-5" />
     </Button>
   )
 }
