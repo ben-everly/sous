@@ -14,7 +14,7 @@ const WIDTH = 'w-21 md:w-33'
 export const CARD = `aspect-3/2 rounded-lg ${WIDTH}`
 // A meal's label and cards on one tinted ground, so each meal reads as one object.
 export const TRAY =
-  'bg-foreground/2 relative flex shrink-0 items-stretch gap-0.5 rounded-xl p-1 md:gap-1'
+  'group/meal bg-foreground/2 relative flex shrink-0 items-stretch gap-0.5 rounded-xl p-1 md:gap-1'
 // Turned to read bottom to top beside the cards, so the label costs no row of its own.
 export const SPINE =
   'text-foreground/70 w-4 text-center md:w-5 text-xs font-medium capitalize rotate-180 [writing-mode:vertical-rl]'
@@ -47,6 +47,9 @@ export function CardFace({ name }: { name: string }) {
 // Inset: the strip scrolls horizontally, which clips anything drawn outside it.
 const FOCUS =
   'rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset'
+
+const ROUND =
+  'bg-popover ring-foreground/10 text-muted-foreground hover:text-foreground size-6 rounded-full p-0 shadow-sm ring-1 has-[>svg]:p-0'
 
 export const FACE = 'ring-foreground/10 relative block size-full rounded-lg ring-1 ring-inset'
 
@@ -85,9 +88,12 @@ function Card({
         <CardFace name={slot.recipes.name} />
       </Link>
       <Button
-        variant="outline"
+        variant="ghost"
         size="sm"
-        className="absolute top-1 right-1 size-6 rounded-full px-0 opacity-0 shadow-xs group-hover/slot:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+        className={cn(
+          ROUND,
+          'absolute top-1 right-1 opacity-0 group-hover/slot:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100',
+        )}
         aria-label={`Remove ${slot.recipes.name} from ${meal}`}
         onClick={onRemove}
       >
@@ -169,27 +175,29 @@ export function MealCell({ date, mealType, slots, week, full, onAdd, onRemove, m
       {badge}
       <span className={cn(dim, SPINE)}>{mealType}</span>
       {slots.length ? (
-        <ul className={cn(dim, 'flex gap-1')}>
-          {cards}
-          <li>
-            {full ? (
-              <span className="text-muted-foreground flex h-full items-center text-xs">
-                Day full ({MAX_SLOTS_PER_DAY} max)
-              </span>
-            ) : (
-              <RecipePicker
-                {...picker}
-                // As tall as the cards, which a long meal label can stretch.
-                className={cn(
-                  'text-muted-foreground hover:bg-foreground/5 hover:text-foreground h-full w-8 p-0 mouse:opacity-30 mouse:group-hover/day:opacity-100 mouse:focus-visible:opacity-100',
-                  FOCUS,
-                )}
-              >
-                <Plus />
-              </RecipePicker>
-            )}
-          </li>
-        </ul>
+        <>
+          <ul className={cn(dim, 'flex gap-1')}>{cards}</ul>
+          {full ? (
+            <span className="text-muted-foreground flex items-center px-1 text-xs">
+              Day full ({MAX_SLOTS_PER_DAY} max)
+            </span>
+          ) : (
+            // Straddles the tray's edge, in the gap to the next meal, so it adds no width and a
+            // one-recipe meal lines up with an empty one.
+            <RecipePicker
+              {...picker}
+              className={cn(
+                dim,
+                ROUND,
+                'absolute top-1/2 -right-3 z-10 -translate-y-1/2',
+                'focus-visible:ring-ring/50 outline-none focus-visible:ring-[3px]',
+                'mouse:opacity-0 mouse:group-hover/meal:opacity-100 mouse:focus-visible:opacity-100 mouse:data-[state=open]:opacity-100',
+              )}
+            >
+              <Plus />
+            </RecipePicker>
+          )}
+        </>
       ) : ghost ? (
         <div className={CARD}>{ghost}</div>
       ) : (
