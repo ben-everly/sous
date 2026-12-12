@@ -108,13 +108,6 @@ export function MealCell({ date, mealType, slots, week, full, onAdd, onRemove, m
   const block = dragged ? moveBlock(dragged, date, mealType, week) : undefined
   const reason = block && block !== 'same-meal' ? REASON[block] : null
   const refused = !!reason
-  const root = cn(
-    'relative shrink-0',
-    refused &&
-      isDropTarget &&
-      // The drag's own cursor style sets every element to grabbing.
-      'cursor-not-allowed! [&_*]:cursor-not-allowed!',
-  )
   const dim = cn('transition-opacity', refused && 'opacity-40')
   const badge = reason && (
     <span className="bg-popover ring-foreground/10 pointer-events-none absolute top-1/2 left-1/2 z-1 -translate-1/2 rounded-full px-2 py-0.5 text-xs whitespace-nowrap shadow-sm ring-1">
@@ -133,45 +126,6 @@ export function MealCell({ date, mealType, slots, week, full, onAdd, onRemove, m
     onPick: onAdd,
   }
 
-  const title = (
-    <span className="text-muted-foreground flex h-6 items-center gap-1 text-xs font-normal capitalize">
-      {mealType}
-      {!full && <Plus className="size-3.5" />}
-    </span>
-  )
-  // No ring on the button itself: the strip would clip its outer ring at the top edge.
-  const pickerClass =
-    'group/add h-auto p-0 hover:bg-transparent focus-visible:ring-0 dark:hover:bg-transparent'
-
-  if (!slots.length)
-    return (
-      <div
-        ref={ref}
-        data-drop-target={isDropTarget || undefined}
-        className={cn(root, 'flex snap-start flex-col')}
-      >
-        {badge}
-        {/* Over the empty slot, not inside it: the slot is a button, which can't hold the card's blocks. */}
-        {ghost && <div className={cn(CARD, 'absolute bottom-0 left-0')}>{ghost}</div>}
-        <RecipePicker
-          {...picker}
-          disabled={full}
-          className={cn(pickerClass, dim, 'flex-col items-start gap-1')}
-        >
-          {title}
-          <span
-            className={cn(
-              CARD,
-              'bg-foreground/3 group-hover/add:bg-foreground/6 text-muted-foreground/60 group-focus-visible/add:ring-ring/50 grid place-items-center group-focus-visible/add:ring-[3px]',
-              ghost && 'invisible',
-            )}
-          >
-            <Plus />
-          </span>
-        </RecipePicker>
-      </div>
-    )
-
   const cards = slots.map((slot) => (
     <Card
       key={slot.id}
@@ -183,7 +137,7 @@ export function MealCell({ date, mealType, slots, week, full, onAdd, onRemove, m
   ))
   // Mounted for the whole drag so it can widen and collapse, sliding the next cards over. Its
   // negative margin cancels its gap while collapsed, so starting a drag never shifts the row.
-  if (dragged && block === null)
+  if (slots.length && dragged && block === null)
     cards.splice(
       landingIndex(dragged, slots),
       0,
@@ -203,31 +157,56 @@ export function MealCell({ date, mealType, slots, week, full, onAdd, onRemove, m
     <div
       ref={ref}
       data-drop-target={isDropTarget || undefined}
-      className={cn(root, TRAY, 'snap-start')}
+      className={cn(
+        TRAY,
+        'snap-start',
+        refused &&
+          isDropTarget &&
+          // The drag's own cursor style sets every element to grabbing.
+          'cursor-not-allowed! [&_*]:cursor-not-allowed!',
+      )}
     >
       {badge}
       <span className={cn(dim, SPINE)}>{mealType}</span>
-      <ul className={cn(dim, 'flex gap-1')}>
-        {cards}
-        <li>
-          {full ? (
-            <span className="text-muted-foreground flex h-full items-center text-xs">
-              Day full ({MAX_SLOTS_PER_DAY} max)
-            </span>
-          ) : (
-            <RecipePicker
-              {...picker}
-              // As tall as the cards, which a long meal label can stretch.
-              className={cn(
-                'text-muted-foreground hover:bg-foreground/5 hover:text-foreground h-full w-8 p-0 mouse:opacity-30 mouse:group-hover/day:opacity-100 mouse:focus-visible:opacity-100',
-                FOCUS,
-              )}
-            >
-              <Plus />
-            </RecipePicker>
+      {slots.length ? (
+        <ul className={cn(dim, 'flex gap-1')}>
+          {cards}
+          <li>
+            {full ? (
+              <span className="text-muted-foreground flex h-full items-center text-xs">
+                Day full ({MAX_SLOTS_PER_DAY} max)
+              </span>
+            ) : (
+              <RecipePicker
+                {...picker}
+                // As tall as the cards, which a long meal label can stretch.
+                className={cn(
+                  'text-muted-foreground hover:bg-foreground/5 hover:text-foreground h-full w-8 p-0 mouse:opacity-30 mouse:group-hover/day:opacity-100 mouse:focus-visible:opacity-100',
+                  FOCUS,
+                )}
+              >
+                <Plus />
+              </RecipePicker>
+            )}
+          </li>
+        </ul>
+      ) : ghost ? (
+        <div className={CARD}>{ghost}</div>
+      ) : (
+        <RecipePicker
+          {...picker}
+          label={full ? `Day full, can't add to ${meal}` : picker.label}
+          disabled={full}
+          className={cn(
+            dim,
+            CARD,
+            'border-foreground/20 hover:border-foreground/35 text-muted-foreground hover:text-foreground hover:bg-foreground/3 h-auto border border-dashed p-0 text-xs font-normal disabled:opacity-100 has-[>svg]:p-0',
+            FOCUS,
           )}
-        </li>
-      </ul>
+        >
+          {full ? 'Day full' : <Plus />}
+        </RecipePicker>
+      )}
     </div>
   )
 }

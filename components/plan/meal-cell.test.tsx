@@ -191,7 +191,9 @@ describe('MealCell', () => {
   it("disables an empty meal's add when the day is full", () => {
     setup([], { full: true })
     expect(
-      screen.getByRole('button', { name: /Add recipe to Sunday dinner/ }).hasAttribute('disabled'),
+      screen
+        .getByRole('button', { name: "Day full, can't add to Sunday dinner" })
+        .hasAttribute('disabled'),
     ).toBe(true)
   })
 })

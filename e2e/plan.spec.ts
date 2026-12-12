@@ -222,9 +222,17 @@ test('plan: dragging to the edge of a day scrolls it to reach later meals', asyn
   await page.mouse.move(x, 10, { steps: 10 })
   // One step, so the pointer never crosses the strip and starts scrolling it before the arrow.
   await page.mouse.move(x, arrow.y + arrow.height / 2)
-  await expect(dinner).toBeInViewport()
-  const to = (await dinner.boundingBox())!
-  await page.mouse.move(to.x + to.width / 2, to.y + to.height - 10, { steps: 10 })
+  const strip = link.locator('xpath=ancestor::div[contains(@class, "overflow-x-auto")]')
+  await expect
+    .poll(() => strip.evaluate((e) => e.scrollLeft + e.clientWidth >= e.scrollWidth - 1))
+    .toBe(true)
+  // Not `dinner`: by now its add button has been replaced by the drop preview.
+  const tray = link
+    .locator('xpath=ancestor::section')
+    .getByText('dinner', { exact: true })
+    .locator('..')
+  const to = (await tray.boundingBox())!
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 5 })
   await page.mouse.up()
   await expect(
     page.getByRole('button', { name: 'Remove Ambrosia from Monday dinner', exact: true }),
