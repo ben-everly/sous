@@ -10,7 +10,7 @@ import {
   useDragOperation,
 } from '@dnd-kit/react'
 import { useDragPlugins } from './drag-announcements'
-import { CARD, CardFace, FACE, MealCell, SPINE, TRAY } from './meal-cell'
+import { BADGE, CARD, CardFace, FACE, MealCell, SPINE, TRAY } from './meal-cell'
 import { StepKeyboardSensor } from './step-keyboard-sensor'
 import { useMealPlan } from './use-meal-plan'
 import { useCurrentKitchen } from '@/components/kitchens/current-kitchen'
@@ -20,7 +20,7 @@ import { useToday } from './use-today'
 import { useWeek } from './use-week'
 import { WeekPicker } from './week-picker'
 import type { Slot } from '@/lib/plan/queries'
-import { moveBlock } from '@/lib/plan/move'
+import { dayRefuses, moveBlock, REASON } from '@/lib/plan/move'
 import {
   MEAL_TYPES,
   type MealType,
@@ -53,7 +53,18 @@ const SENSORS = [
   },
 ]
 
-function Day({ date, today, children }: { date: string; today: string; children: ReactNode }) {
+function Day({
+  date,
+  today,
+  full = false,
+  children,
+}: {
+  date: string
+  today: string
+  full?: boolean
+  children: ReactNode
+}) {
+  const dragged = (useDragOperation().source?.data as { slot?: Slot } | undefined)?.slot
   return (
     <section
       data-past={date < today || undefined}
@@ -64,10 +75,27 @@ function Day({ date, today, children }: { date: string; today: string; children:
           'bg-foreground/3 before:bg-foreground/70 before:absolute before:inset-y-0 before:left-0 before:z-30 before:w-0.5',
       )}
     >
-      <div className="flex shrink-0 items-center md:w-14">
-        <DateLabel date={date} isToday={date === today} />
+      <div className="flex shrink-0 items-center gap-2 md:w-14 md:flex-col md:justify-center md:gap-1">
+        <DateLabel date={date} isToday={date === today} dayFull={full} />
+        {full && (
+          <span
+            aria-hidden
+            className="text-muted-foreground group-data-today/day:text-foreground/70 text-xs"
+          >
+            Day full
+          </span>
+        )}
       </div>
-      <Strip>{children}</Strip>
+      <Strip
+        badge={
+          dragged &&
+          dayRefuses(dragged, date, full) && (
+            <span className={cn(BADGE, 'z-20')}>{REASON['day-full']}</span>
+          )
+        }
+      >
+        {children}
+      </Strip>
     </section>
   )
 }
@@ -156,11 +184,22 @@ function Header({
   )
 }
 
-function DateLabel({ date, isToday }: { date: string; isToday?: boolean }) {
+function DateLabel({
+  date,
+  isToday,
+  dayFull,
+}: {
+  date: string
+  isToday?: boolean
+  dayFull?: boolean
+}) {
   const { weekday, day, full } = dayLabel(date)
   return (
     <h2 aria-current={isToday ? 'date' : undefined} className="shrink-0">
-      <span className="sr-only">{full}</span>
+      <span className="sr-only">
+        {full}
+        {dayFull && ', day full'}
+      </span>
       <span
         aria-hidden
         className="flex flex-row-reverse items-center gap-1 md:flex-col md:gap-4 md:group-data-today/day:gap-1"
@@ -189,7 +228,7 @@ function DateLabel({ date, isToday }: { date: string; isToday?: boolean }) {
   )
 }
 
-function Strip({ children }: { children: ReactNode }) {
+function Strip({ badge, children }: { badge?: ReactNode; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null)
   const dragging = !!useDragOperation().source
   // A drag gets no :hover, so the arrows show while one of the strip's meals is the drop target.
@@ -210,6 +249,7 @@ function Strip({ children }: { children: ReactNode }) {
       >
         {children}
       </div>
+      {badge}
       <ScrollArrow
         side="left"
         onClick={() => scroll(-1)}
@@ -318,7 +358,7 @@ function Planner({ today }: { today: string }) {
             className={cn(DAYS, 'transition-opacity', plan.stale && 'opacity-50')}
           >
             {shownDates.map((date) => (
-              <Day key={date} date={date} today={today}>
+              <Day key={date} date={date} today={today} full={plan.dayFull(date)}>
                 {MEAL_TYPES.map((meal) => (
                   <MealCell
                     key={meal}

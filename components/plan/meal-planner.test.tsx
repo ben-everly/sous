@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   plan: vi.fn(),
   search: '',
   dragEnd: undefined as ((e: unknown) => void) | undefined,
+  source: undefined as unknown,
 }))
 
 vi.mock('@dnd-kit/react', async (importActual) => {
@@ -17,6 +18,10 @@ vi.mock('@dnd-kit/react', async (importActual) => {
     DragDropProvider: (props: React.ComponentProps<typeof actual.DragDropProvider>) => {
       mocks.dragEnd = props.onDragEnd as typeof mocks.dragEnd
       return <actual.DragDropProvider {...props} />
+    },
+    useDragOperation: () => {
+      const operation = actual.useDragOperation()
+      return mocks.source ? { ...operation, source: mocks.source } : operation
     },
   }
 })
@@ -68,6 +73,7 @@ const slot = (i: number): Slot => ({
 
 beforeEach(() => {
   mocks.search = ''
+  mocks.source = undefined
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 9, 16, 12))
   plan()
@@ -235,6 +241,25 @@ describe('MealPlanner', () => {
     const heads = screen.getAllByRole('heading', { level: 2 })
     expect(heads.at(-1)).toHaveTextContent('October 17')
     expect(heads.filter((h) => h.hasAttribute('aria-current'))).toEqual([])
+  })
+
+  it('labels a full day once, beside its date', () => {
+    plan({ dayFull: (date: string) => date === '2026-10-14' })
+    render(<MealPlanner />)
+    const [label] = screen.getAllByText('Day full')
+    expect(screen.getAllByText('Day full')).toHaveLength(1)
+    expect(label.closest('section')).toHaveTextContent('Wednesday')
+    expect(screen.getByRole('heading', { name: /Wednesday.*day full/i })).toBeTruthy()
+  })
+
+  it.each([
+    ['another day', '2026-10-14', 2],
+    ['the same day', '2026-10-16', 1],
+  ])('badges a full day once while a card from %s is dragged', (_, full, count) => {
+    plan({ dayFull: (date: string) => date === full })
+    mocks.source = { data: { slot: slot(1) } }
+    render(<MealPlanner />)
+    expect(screen.getAllByText('Day full')).toHaveLength(count)
   })
 
   it('gives every meal an add button', () => {

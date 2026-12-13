@@ -8,7 +8,7 @@ import { RecipePicker } from './recipe-picker'
 import type { Slot } from '@/lib/plan/queries'
 import { landingIndex, moveBlock, REASON } from '@/lib/plan/move'
 import { cn } from '@/lib/utils'
-import { MAX_SLOTS_PER_DAY, mealLabel, type MealType } from '@/lib/plan/week'
+import { mealLabel, type MealType } from '@/lib/plan/week'
 
 const WIDTH = 'w-21 md:w-33'
 export const CARD = `aspect-3/2 rounded-lg ${WIDTH}`
@@ -47,6 +47,9 @@ export function CardFace({ name }: { name: string }) {
 // Inset: the strip scrolls horizontally, which clips anything drawn outside it.
 const FOCUS =
   'rounded-lg outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset'
+
+export const BADGE =
+  'bg-popover ring-foreground/10 pointer-events-none absolute top-1/2 left-1/2 -translate-1/2 rounded-full px-2 py-0.5 text-xs whitespace-nowrap shadow-sm ring-1'
 
 const ROUND =
   'bg-popover ring-foreground/10 text-muted-foreground hover:text-foreground size-6 rounded-full p-0 shadow-sm ring-1 has-[>svg]:p-0'
@@ -114,14 +117,10 @@ export function MealCell({ date, mealType, slots, week, full, onAdd, onRemove, m
   const { source } = useDragOperation()
   const dragged = (source?.data as { slot?: Slot } | undefined)?.slot
   const block = dragged ? moveBlock(dragged, date, mealType, week) : undefined
-  const reason = block && block !== 'same-meal' ? REASON[block] : null
-  const refused = !!reason
+  const refused = !!block && block !== 'same-meal'
   const dim = cn('transition-opacity', refused && 'opacity-40')
-  const badge = reason && (
-    <span className="bg-popover ring-foreground/10 pointer-events-none absolute top-1/2 left-1/2 z-1 -translate-1/2 rounded-full px-2 py-0.5 text-xs whitespace-nowrap shadow-sm ring-1">
-      {reason}
-    </span>
-  )
+  // Day-full is badged once per row, not per meal.
+  const badge = block === 'in-meal' && <span className={cn(BADGE, 'z-1')}>{REASON['in-meal']}</span>
   const ghost = isDropTarget && block === null && dragged && (
     <div aria-hidden className={cn(FACE, 'opacity-50')}>
       <CardFace name={dragged.recipes.name} />
@@ -179,11 +178,7 @@ export function MealCell({ date, mealType, slots, week, full, onAdd, onRemove, m
       {slots.length ? (
         <>
           <ul className={cn(dim, 'flex gap-1')}>{cards}</ul>
-          {full ? (
-            <span className="text-muted-foreground flex items-center px-1 text-xs">
-              Day full ({MAX_SLOTS_PER_DAY} max)
-            </span>
-          ) : (
+          {!full && (
             // Straddles the tray's edge, in the gap to the next meal, so it adds no width and a
             // one-recipe meal lines up with an empty one.
             <RecipePicker
@@ -210,11 +205,12 @@ export function MealCell({ date, mealType, slots, week, full, onAdd, onRemove, m
           className={cn(
             dim,
             CARD,
-            'border-foreground/20 hover:border-foreground/35 text-muted-foreground hover:text-foreground hover:bg-foreground/3 h-auto border border-dashed p-0 text-xs font-normal disabled:opacity-100 has-[>svg]:p-0',
+            'border-foreground/20 hover:border-foreground/35 text-muted-foreground hover:text-foreground hover:bg-foreground/3 h-auto border border-dashed p-0 font-normal has-[>svg]:p-0',
             FOCUS,
+            refused && 'disabled:opacity-40',
           )}
         >
-          {full ? 'Day full' : <Plus />}
+          <Plus />
         </RecipePicker>
       )}
     </div>
