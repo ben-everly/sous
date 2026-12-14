@@ -162,14 +162,19 @@ function DateLabel({ date, isToday }: { date: string; isToday?: boolean }) {
   return (
     <h2 aria-current={isToday ? 'date' : undefined} className="shrink-0">
       <span className="sr-only">{full}</span>
-      <span aria-hidden className="flex flex-row-reverse items-center gap-1 md:flex-col md:gap-4">
+      <span
+        aria-hidden
+        className="flex flex-row-reverse items-center gap-1 md:flex-col md:gap-4 md:group-data-today/day:gap-1"
+      >
         <span
           className={cn(
             'grid place-items-center text-sm leading-none font-semibold tabular-nums',
             // As wide as today's circle, so the circle stays inside the date column and the
             // digits centre in it whatever their count.
             'w-6 md:w-11 md:text-3xl',
-            // Drawn behind the digits so today lays out exactly like the other days.
+            // The circle is drawn behind the digits; on desktop the box grows to it, so today's
+            // label centres on the row by what's seen, not by the digits alone.
+            'md:group-data-today/day:h-11',
             isToday &&
               'text-background relative isolate before:absolute before:top-1/2 before:left-1/2 before:-z-10 before:size-6 before:-translate-1/2 before:rounded-full before:bg-foreground/70 md:before:size-11',
           )}
