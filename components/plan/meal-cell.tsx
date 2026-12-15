@@ -176,38 +176,35 @@ export function MealCell({ date, mealType, slots, week, full, onAdd, onRemove, m
       {badge}
       <span className={cn(dim, SPINE)}>{mealType}</span>
       {slots.length ? (
-        <>
-          <ul className={cn(dim, 'flex gap-1')}>{cards}</ul>
-          {!full && (
-            // Straddles the tray's edge, in the gap to the next meal, so it adds no width and a
-            // one-recipe meal lines up with an empty one.
-            <RecipePicker
-              {...picker}
-              className={cn(
-                dim,
-                ROUND,
-                'absolute top-1/2 -right-3 z-10 -translate-y-1/2',
-                'focus-visible:ring-ring/50 outline-none focus-visible:ring-[3px]',
-                'mouse:opacity-0 mouse:group-hover/meal:opacity-100 mouse:focus-visible:opacity-100 mouse:data-[state=open]:opacity-100',
-              )}
-            >
-              <Plus />
-            </RecipePicker>
-          )}
-        </>
-      ) : ghost ? (
-        <div className={CARD}>{ghost}</div>
+        <ul className={cn(dim, 'flex gap-1')}>{cards}</ul>
       ) : (
+        ghost && <div className={CARD}>{ghost}</div>
+      )}
+      {/* One picker for both states, so focus stays on it when the first recipe lands. */}
+      {!(slots.length ? full : ghost) && (
         <RecipePicker
           {...picker}
-          label={full ? `Day full, can't add to ${meal}` : picker.label}
-          disabled={full}
+          {...(!slots.length && {
+            label: full ? `Day full, can't add to ${meal}` : picker.label,
+            disabled: full,
+          })}
           className={cn(
             dim,
-            CARD,
-            'border-foreground/20 hover:border-foreground/35 text-muted-foreground hover:text-foreground hover:bg-foreground/3 h-auto border border-dashed p-0 font-normal has-[>svg]:p-0',
-            FOCUS,
-            refused && 'disabled:opacity-40',
+            slots.length
+              ? // Straddles the tray's edge, in the gap to the next meal, so it adds no width and
+                // a one-recipe meal lines up with an empty one.
+                [
+                  ROUND,
+                  'absolute top-1/2 -right-3 z-10 -translate-y-1/2',
+                  'focus-visible:ring-ring/50 outline-none focus-visible:ring-[3px]',
+                  'mouse:opacity-0 mouse:group-hover/meal:opacity-100 mouse:focus-visible:opacity-100 mouse:data-[state=open]:opacity-100',
+                ]
+              : [
+                  CARD,
+                  'border-foreground/20 hover:border-foreground/35 text-muted-foreground hover:text-foreground hover:bg-foreground/3 h-auto border border-dashed p-0 font-normal has-[>svg]:p-0',
+                  FOCUS,
+                  refused && 'disabled:opacity-40',
+                ],
           )}
         >
           <Plus />

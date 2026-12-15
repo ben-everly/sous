@@ -161,6 +161,23 @@ describe('MealCell', () => {
     expect(p.onAdd).toHaveBeenCalledWith('r9')
   })
 
+  it('keeps focus on add when the first recipe lands', () => {
+    const props = {
+      date: '2026-10-18',
+      mealType: 'dinner' as const,
+      week: [],
+      onAdd: vi.fn(),
+      full: false,
+      onRemove: vi.fn(),
+      moving: () => false,
+    }
+    const { rerender } = render(<MealCell {...props} slots={[]} />)
+    const add = screen.getByRole('button', { name: 'Add recipe to Sunday dinner' })
+    add.focus()
+    rerender(<MealCell {...props} slots={[slot(1)]} />)
+    expect(document.activeElement).toBe(add)
+  })
+
   it('links slots to the recipe page', () => {
     setup([slot(1)])
     expect(screen.getByRole('link', { name: 'Pie 1' }).getAttribute('href')).toBe('/recipes/pie-1')
