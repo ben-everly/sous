@@ -25,6 +25,14 @@ describe('moveBlock', () => {
     expect(moveBlock(mine, '2026-01-06', 'dinner', [mine, ...full])).toBe('day-full')
   })
 
+  it('blames a full day before a meal already holding the recipe', () => {
+    const full = Array.from({ length: MAX_SLOTS_PER_DAY - 1 }, (_, i) =>
+      slot(`f${i}`, '2026-01-06', 'breakfast'),
+    )
+    const week = [mine, slot('b', '2026-01-06', 'dinner', 'r1'), ...full]
+    expect(moveBlock(mine, '2026-01-06', 'dinner', week)).toBe('day-full')
+  })
+
   it('allows a same-day move onto a full day', () => {
     const full = Array.from({ length: MAX_SLOTS_PER_DAY - 1 }, (_, i) =>
       slot(`f${i}`, '2026-01-05', 'breakfast'),

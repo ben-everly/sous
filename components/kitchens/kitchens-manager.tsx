@@ -6,7 +6,8 @@ import { useKitchens } from './use-kitchens'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription } from '@/components/ui/empty'
 import { LoadError } from '@/components/load-error'
-import { KitchenRow } from './kitchen-row'
+import { KitchenRow, LIST } from './kitchen-row'
+import { cn } from '@/lib/utils'
 import { KitchenNameForm } from './kitchen-name-form'
 import { KitchenTrash } from './kitchen-trash'
 
@@ -22,11 +23,7 @@ export function KitchensManager() {
 
   if (status === 'loading') {
     return (
-      <ul
-        className="mt-6 divide-y rounded-md border"
-        aria-busy="true"
-        aria-label="Loading kitchens"
-      >
+      <ul className={cn(LIST, 'mt-6')} aria-busy="true" aria-label="Loading kitchens">
         <li aria-hidden className="flex items-center justify-between gap-3 px-4 py-3">
           <div className="bg-muted h-4 w-40 animate-pulse rounded" />
           <div className="flex items-center gap-1">
@@ -51,7 +48,7 @@ export function KitchensManager() {
         </Empty>
       ) : (
         <>
-          <ul className="divide-y rounded-md border">
+          <ul className={LIST}>
             {kitchens.map((k) => (
               <KitchenRow
                 key={k.id}

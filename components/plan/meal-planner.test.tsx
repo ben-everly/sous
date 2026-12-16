@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   plan: vi.fn(),
   search: '',
   dragEnd: undefined as ((e: unknown) => void) | undefined,
+  source: undefined as unknown,
 }))
 
 vi.mock('@dnd-kit/react', async (importActual) => {
@@ -17,6 +18,10 @@ vi.mock('@dnd-kit/react', async (importActual) => {
     DragDropProvider: (props: React.ComponentProps<typeof actual.DragDropProvider>) => {
       mocks.dragEnd = props.onDragEnd as typeof mocks.dragEnd
       return <actual.DragDropProvider {...props} />
+    },
+    useDragOperation: () => {
+      const operation = actual.useDragOperation()
+      return mocks.source ? { ...operation, source: mocks.source } : operation
     },
   }
 })
@@ -68,6 +73,7 @@ const slot = (i: number): Slot => ({
 
 beforeEach(() => {
   mocks.search = ''
+  mocks.source = undefined
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 9, 16, 12))
   plan()
@@ -206,10 +212,9 @@ describe('MealPlanner', () => {
       expect(screen.getByRole('status')).toBe(status)
       expect(status).toHaveTextContent('Loading week')
       expect(screen.getAllByRole('heading', { level: 2 })[0]).toHaveTextContent('October 11')
-      expect(screen.getByRole('button', { name: 'Show Monday' })).toHaveTextContent('Pie 1')
       const grid = container.querySelector('[aria-busy="true"]')
       expect(grid).toHaveAttribute('inert')
-      expect(grid).toContainElement(screen.getByRole('button', { name: 'Show Monday' }))
+      expect(grid).toContainElement(screen.getByRole('link', { name: 'Pie 1' }))
     })
 
     it('shows the new week and empties the status once fresh', () => {
@@ -238,51 +243,45 @@ describe('MealPlanner', () => {
     expect(heads.filter((h) => h.hasAttribute('aria-current'))).toEqual([])
   })
 
-  it('gives every meal from today on an add button', () => {
+  it('labels a full day once, beside its date', () => {
+    plan({ dayFull: (date: string) => date === '2026-10-14' })
     render(<MealPlanner />)
-    expect(screen.getAllByRole('button', { name: /^Add recipe to / })).toHaveLength(6)
-    expect(screen.getByRole('button', { name: 'Add recipe to Friday dinner' })).toBeTruthy()
+    const [label] = screen.getAllByText('Day full')
+    expect(screen.getAllByText('Day full')).toHaveLength(1)
+    expect(label.closest('section')).toHaveTextContent('Wednesday')
+    expect(screen.getByRole('heading', { name: /Wednesday.*day full/i })).toBeTruthy()
   })
 
-  it('collapses past days in the current week until shown', () => {
-    plan({
-      slotsFor: (d: string, m: string) => (d === '2026-10-12' && m === 'dinner' ? [slot(1)] : []),
-    })
+  it.each([
+    ['another day', '2026-10-14', 2],
+    ['the same day', '2026-10-16', 1],
+  ])('badges a full day once while a card from %s is dragged', (_, full, count) => {
+    plan({ dayFull: (date: string) => date === full })
+    mocks.source = { data: { slot: slot(1) } }
     render(<MealPlanner />)
-    expect(screen.getByRole('button', { name: 'Show Monday' })).toHaveTextContent('Pie 1')
-    expect(screen.getByRole('button', { name: 'Show Sunday' })).toHaveTextContent('Nothing planned')
-    expect(screen.queryByRole('button', { name: 'Add recipe to Monday dinner' })).toBeNull()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Show Monday' }))
-    expect(screen.getByRole('button', { name: 'Add recipe to Monday dinner' })).toBeTruthy()
-    fireEvent.click(screen.getByRole('button', { name: 'Hide Monday' }))
-    expect(screen.queryByRole('button', { name: 'Add recipe to Monday dinner' })).toBeNull()
+    expect(screen.getAllByText('Day full')).toHaveLength(count)
   })
 
-  it('expands all past days in a past week with no fold buttons', () => {
-    mocks.search = 'week=2026-10-04'
-    plan({
-      slotsFor: (d: string, m: string) => (d === '2026-10-05' && m === 'dinner' ? [slot(1)] : []),
-    })
+  it('gives every meal an add button', () => {
     render(<MealPlanner />)
-    const addButtons = screen.getAllByRole('button', { name: /^Add recipe to / })
-    expect(addButtons).toHaveLength(21)
-    expect(screen.queryByRole('button', { name: /^Show .+$/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /^Hide .+$/ })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Add recipe to Sunday dinner' })).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: /^Add recipe to / })).toHaveLength(21)
+    expect(screen.getByRole('button', { name: 'Add recipe to Sunday breakfast' })).toBeTruthy()
   })
 
-  it('expands all days in a future week with no fold buttons', () => {
-    mocks.search = 'week=2026-10-25'
-    plan({
-      slotsFor: (d: string, m: string) => (d === '2026-10-26' && m === 'dinner' ? [slot(1)] : []),
-    })
-    render(<MealPlanner />)
-    const addButtons = screen.getAllByRole('button', { name: /^Add recipe to / })
-    expect(addButtons).toHaveLength(21)
-    expect(screen.queryByRole('button', { name: /^Show .+$/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /^Hide .+$/ })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Add recipe to Monday dinner' })).toBeTruthy()
+  const weeks: [string, string, number][] = [
+    ['the current week', '', 5],
+    ['a past week', 'week=2026-10-04', 7],
+    ['a future week', 'week=2026-10-25', 0],
+  ]
+  it.each(
+    (['ready', 'loading'] as const).flatMap((status) =>
+      weeks.map(([week, search, count]) => [week, status, search, count] as const),
+    ),
+  )('mutes the past dates of %s while %s', (_, status, search, count) => {
+    mocks.search = search
+    plan({ status })
+    const { container } = render(<MealPlanner />)
+    expect(container.querySelectorAll('section[data-past]')).toHaveLength(count)
   })
 
   it.each([

@@ -82,10 +82,18 @@ describe('MealCell drop reasons', () => {
     expect(screen.getByText('Already in this meal')).toBeInTheDocument()
   })
 
-  it('says the day is full', () => {
+  it('dims a full day without a badge of its own', () => {
     drag({ ...other, recipe_id: 'r7' })
     setup([slot(1)], { week: Array.from({ length: 100 }, (_, i) => ({ ...slot(i + 20) })) })
-    expect(screen.getByText('Day full')).toBeInTheDocument()
+    expect(screen.queryByText('Day full')).toBeNull()
+    expect(screen.getByText('dinner').className).toContain('opacity-40')
+  })
+
+  it("leaves a full day's reason to the day, even when the meal has the recipe", () => {
+    drag(other)
+    const week = [slot(1), ...Array.from({ length: 99 }, (_, i) => slot(i + 20))]
+    setup([slot(1)], { full: true, week })
+    expect(screen.queryByText('Already in this meal')).toBeNull()
   })
 
   it.each([
@@ -153,6 +161,23 @@ describe('MealCell', () => {
     expect(p.onAdd).toHaveBeenCalledWith('r9')
   })
 
+  it('keeps focus on add when the first recipe lands', () => {
+    const props = {
+      date: '2026-10-18',
+      mealType: 'dinner' as const,
+      week: [],
+      onAdd: vi.fn(),
+      full: false,
+      onRemove: vi.fn(),
+      moving: () => false,
+    }
+    const { rerender } = render(<MealCell {...props} slots={[]} />)
+    const add = screen.getByRole('button', { name: 'Add recipe to Sunday dinner' })
+    add.focus()
+    rerender(<MealCell {...props} slots={[slot(1)]} />)
+    expect(document.activeElement).toBe(add)
+  })
+
   it('links slots to the recipe page', () => {
     setup([slot(1)])
     expect(screen.getByRole('link', { name: 'Pie 1' }).getAttribute('href')).toBe('/recipes/pie-1')
@@ -182,11 +207,19 @@ describe('MealCell', () => {
     expect(screen.queryByText('Day full (100 max)')).toBeNull()
   })
 
-  it('disables add and shows the hint when the day is full', () => {
+  it('drops add when the day is full', () => {
     setup([slot(1)], { full: true })
+    expect(screen.queryByRole('button', { name: /add/i })).toBeNull()
+    expect(screen.queryByText(/Day full/)).toBeNull()
+  })
+
+  it("disables an empty meal's add when the day is full", () => {
+    setup([], { full: true })
     expect(
-      screen.getByRole('button', { name: 'Add recipe to Sunday dinner' }).hasAttribute('disabled'),
+      screen
+        .getByRole('button', { name: "Day full, can't add to Sunday dinner" })
+        .hasAttribute('disabled'),
     ).toBe(true)
-    expect(screen.getByText('Day full (100 max)')).toBeTruthy()
+    expect(screen.queryByText(/Day full/)).toBeNull()
   })
 })

@@ -9,6 +9,9 @@ export const REASON: Record<MoveBlock, string> = {
   'day-full': 'Day full',
 }
 
+// Moves within a day keep its count, so only a card from another day is refused by a full one.
+export const dayRefuses = (slot: Slot, date: string, full: boolean) => full && date !== slot.date
+
 export function moveBlock(
   slot: Slot,
   date: string,
@@ -17,9 +20,10 @@ export function moveBlock(
 ): MoveBlock | null {
   if (date === slot.date && mealType === slot.meal_type) return 'same-meal'
   const onDate = week.filter((s) => s.date === date)
+  // Ahead of in-meal: the day badges its reason once for every meal in it.
+  if (dayRefuses(slot, date, onDate.length >= MAX_SLOTS_PER_DAY)) return 'day-full'
   if (onDate.some((s) => s.meal_type === mealType && s.recipe_id === slot.recipe_id))
     return 'in-meal'
-  if (date !== slot.date && onDate.length >= MAX_SLOTS_PER_DAY) return 'day-full'
   return null
 }
 
