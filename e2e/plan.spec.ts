@@ -250,6 +250,7 @@ const keyboardToDinner = async (
   await page.getByPlaceholder('Search recipes...').fill('ambros')
   await page.getByRole('option', { name: 'Ambrosia', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add recipe to Monday lunch' })).toBeFocused()
   const link = page.getByRole('link', { name: 'Ambrosia', exact: true })
   await link.focus()
   await page.keyboard.press('Space')
@@ -324,6 +325,7 @@ test('plan: arrow keys step a keyboard drag from meal to meal', async ({ page })
   await page.getByPlaceholder('Search recipes...').fill('ambros')
   await page.getByRole('option', { name: 'Ambrosia', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add recipe to Monday lunch' })).toBeFocused()
   await page.getByRole('link', { name: 'Ambrosia', exact: true }).focus()
   await page.keyboard.press('Space')
 
@@ -346,6 +348,7 @@ test('plan: quick keys land where they point', async ({ page }) => {
   await page.getByPlaceholder('Search recipes...').fill('ambros')
   await page.getByRole('option', { name: 'Ambrosia', exact: true }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add recipe to Thursday lunch' })).toBeFocused()
   await page.getByRole('link', { name: 'Ambrosia', exact: true }).focus()
   await page.keyboard.press('Space')
 
