@@ -195,7 +195,14 @@ describe('MealCell', () => {
 
   it('removes without confirmation', () => {
     const p = setup([slot(1)])
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Pie 1 from Sunday dinner' }))
+    fireEvent.pointerDown(
+      screen.getByRole('button', { name: 'Options for Pie 1 in Sunday dinner' }),
+      {
+        button: 0,
+        ctrlKey: false,
+      },
+    )
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }))
     expect(p.onRemove).toHaveBeenCalledWith(slot(1))
   })
 

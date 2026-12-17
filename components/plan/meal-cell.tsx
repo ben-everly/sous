@@ -2,8 +2,8 @@
 
 import Link from 'next/link'
 import { useDragOperation, useDraggable, useDroppable } from '@dnd-kit/react'
-import { Plus, Utensils, X } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Plus, Utensils } from 'lucide-react'
+import { CardMenu, ROUND } from './card-menu'
 import { RecipePicker } from './recipe-picker'
 import type { Slot } from '@/lib/plan/queries'
 import { landingIndex, moveBlock, REASON } from '@/lib/plan/move'
@@ -51,9 +51,6 @@ const FOCUS =
 export const BADGE =
   'bg-popover ring-foreground/10 pointer-events-none absolute top-1/2 left-1/2 -translate-1/2 rounded-full px-2 py-0.5 text-xs whitespace-nowrap shadow-sm ring-1'
 
-const ROUND =
-  'bg-popover ring-foreground/10 text-muted-foreground hover:text-foreground size-6 rounded-full p-0 shadow-sm ring-1 has-[>svg]:p-0'
-
 export const FACE = 'ring-foreground/10 relative block size-full rounded-lg ring-1 ring-inset'
 
 function Card({
@@ -64,18 +61,19 @@ function Card({
 }: {
   slot: Slot
   meal: string
-  onRemove: () => void
+  onRemove: (slot: Slot) => void
   moving: boolean
 }) {
-  // On the link, not the <li>, so pressing the remove button never starts a drag.
+  // On the link, not the <li>, so pressing the menu button never starts a drag.
   const { ref, isDragging } = useDraggable({ id: slot.id, data: { slot }, disabled: moving })
   return (
     <li
       className={cn(
         CARD,
         'group/slot bg-card relative snap-start overflow-hidden shadow-xs transition-[opacity,box-shadow,scale,translate] duration-200 ease-out',
-        'hover:z-10 hover:shadow-lg has-focus-visible:z-10 has-focus-visible:shadow-lg',
-        'motion-safe:hover:-translate-y-0.5 motion-safe:hover:scale-105 motion-safe:has-focus-visible:-translate-y-0.5 motion-safe:has-focus-visible:scale-105',
+        // An open menu holds the lift, so the card and its anchored menu don't drop when the pointer moves onto the menu.
+        'hover:z-10 hover:shadow-lg has-focus-visible:z-10 has-focus-visible:shadow-lg has-data-[state=open]:z-10 has-data-[state=open]:shadow-lg',
+        'motion-safe:hover:-translate-y-0.5 motion-safe:hover:scale-105 motion-safe:has-focus-visible:-translate-y-0.5 motion-safe:has-focus-visible:scale-105 motion-safe:has-data-[state=open]:-translate-y-0.5 motion-safe:has-data-[state=open]:scale-105',
         isDragging && 'opacity-40',
       )}
     >
@@ -92,18 +90,7 @@ function Card({
       >
         <CardFace name={slot.recipes.name} />
       </Link>
-      <Button
-        variant="ghost"
-        size="sm"
-        className={cn(
-          ROUND,
-          'absolute top-1 right-1 opacity-0 group-hover/slot:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100',
-        )}
-        aria-label={`Remove ${slot.recipes.name} from ${meal}`}
-        onClick={onRemove}
-      >
-        <X />
-      </Button>
+      <CardMenu slot={slot} meal={meal} onRemove={onRemove} />
     </li>
   )
 }
@@ -135,13 +122,7 @@ export function MealCell({ date, mealType, slots, week, full, onAdd, onRemove, m
   }
 
   const cards = slots.map((slot) => (
-    <Card
-      key={slot.id}
-      slot={slot}
-      meal={meal}
-      onRemove={() => onRemove(slot)}
-      moving={moving(slot.id)}
-    />
+    <Card key={slot.id} slot={slot} meal={meal} onRemove={onRemove} moving={moving(slot.id)} />
   ))
   // Mounted for the whole drag so it can widen and collapse, sliding the next cards over. Its
   // negative margin cancels its gap while collapsed, so starting a drag never shifts the row.
