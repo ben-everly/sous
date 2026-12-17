@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
 import {
   DragDropProvider,
@@ -12,6 +12,7 @@ import {
 import { useDragPlugins } from './drag-announcements'
 import { BADGE, CARD, CardFace, FACE, MealCell, SPINE, TRAY } from './meal-cell'
 import { StepKeyboardSensor } from './step-keyboard-sensor'
+import { useCardFocus } from './use-card-focus'
 import { useMealPlan } from './use-meal-plan'
 import { useCurrentKitchen } from '@/components/kitchens/current-kitchen'
 import { Button } from '@/components/ui/button'
@@ -311,25 +312,7 @@ function Planner({ today }: { today: string }) {
   const shownDates = weekDates(plan.week)
   const weekSlots = shownDates.flatMap((d) => MEAL_TYPES.flatMap((m) => plan.slotsFor(d, m)))
   const plugins = useDragPlugins(weekSlots)
-  // A keyboard drop remounts the card in its new meal, and again in its old one if the server
-  // rejects the move, so focus follows the card until the move settles or the user acts again.
-  const refocus = useRef<string | null>(null)
-  useEffect(() => {
-    const id = refocus.current
-    if (!id) return
-    const card = document.querySelector<HTMLElement>(`[data-slot-id="${id}"]`)
-    if (card && document.activeElement === document.body) card.focus()
-    if (!plan.moving(id)) refocus.current = null
-  })
-  useEffect(() => {
-    // Input on the card itself (a held key's repeat, a screen-reader modifier) keeps tracking it.
-    const release = (e: Event) => {
-      if ((e.target as HTMLElement).dataset?.slotId !== refocus.current) refocus.current = null
-    }
-    const events = ['pointerdown', 'keydown'] as const
-    events.forEach((e) => addEventListener(e, release, true))
-    return () => events.forEach((e) => removeEventListener(e, release, true))
-  }, [])
+  const focus = useCardFocus(plan.moving)
 
   return (
     <>
@@ -343,12 +326,12 @@ function Planner({ today }: { today: string }) {
           sensors={SENSORS}
           plugins={plugins}
           onDragEnd={({ operation: { source, target, activatorEvent }, canceled }) => {
-            refocus.current = null
+            focus.clear()
             if (canceled || !source || !target) return
             const { slot } = source.data as { slot: Slot }
             const { date, mealType } = target.data as { date: string; mealType?: MealType }
             if (!mealType || moveBlock(slot, date, mealType, weekSlots)) return
-            if (activatorEvent instanceof KeyboardEvent) refocus.current = slot.id
+            if (activatorEvent instanceof KeyboardEvent) focus.follow(slot)
             plan.move(slot, date, mealType)
           }}
         >
