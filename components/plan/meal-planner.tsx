@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
 import {
   DragDropProvider,
@@ -11,6 +11,7 @@ import {
 } from '@dnd-kit/react'
 import { useDragPlugins } from './drag-announcements'
 import { BADGE, CARD, CardFace, FACE, MealCell, SPINE, TRAY } from './meal-cell'
+import { MovePanel } from './move-panel'
 import { StepKeyboardSensor } from './step-keyboard-sensor'
 import { useCardFocus } from './use-card-focus'
 import { useMealPlan } from './use-meal-plan'
@@ -313,6 +314,14 @@ function Planner({ today }: { today: string }) {
   const weekSlots = shownDates.flatMap((d) => MEAL_TYPES.flatMap((m) => plan.slotsFor(d, m)))
   const plugins = useDragPlugins(weekSlots)
   const focus = useCardFocus(plan.moving)
+  // The panel reads its recipe from the plan, which a settle refetch can change while it's open.
+  // It closes on a week change too: Back/Forward keeps the old week's slots until the new ones load.
+  const [panel, setPanel] = useState<{ id: string; week: string } | null>(null)
+  const movingSlot = (panel && weekSlots.find((s) => s.id === panel.id)) ?? null
+  if (panel && (panel.week !== start || !movingSlot)) setPanel(null)
+  // The panel has no trigger for Radix to refocus. Focus waits for its close autofocus, which runs
+  // once the rest of the page is no longer aria-hidden.
+  const returnTo = useRef<(() => void) | null>(null)
 
   return (
     <>
@@ -355,6 +364,7 @@ function Planner({ today }: { today: string }) {
                       focus.leave(slot, plan.slotsFor(slot.date, slot.meal_type))
                       void plan.remove(slot)
                     }}
+                    onMove={(slot) => setPanel({ id: slot.id, week: start })}
                     moving={plan.moving}
                   />
                 ))}
@@ -377,6 +387,26 @@ function Planner({ today }: { today: string }) {
               </div>
             )}
           </DragOverlay>
+          <MovePanel
+            slot={movingSlot}
+            dates={shownDates}
+            week={weekSlots}
+            onPick={(slot, to) => {
+              returnTo.current = () => focus.toCard(slot)
+              plan.move(slot, to.date, to.mealType)
+              setPanel(null)
+            }}
+            onClose={() => {
+              returnTo.current = movingSlot && (() => focus.toMenu(movingSlot))
+              setPanel(null)
+            }}
+            onCloseAutoFocus={(e) => {
+              if (!returnTo.current) return
+              e.preventDefault()
+              returnTo.current()
+              returnTo.current = null
+            }}
+          />
         </DragDropProvider>
       )}
     </>

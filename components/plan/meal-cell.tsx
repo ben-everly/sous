@@ -27,6 +27,7 @@ type Props = {
   full: boolean
   onAdd: (recipeId: string) => void
   onRemove: (slot: Slot) => void
+  onMove: (slot: Slot) => void
   moving: (id: string) => boolean
 }
 
@@ -57,11 +58,13 @@ function Card({
   slot,
   meal,
   onRemove,
+  onMove,
   moving,
 }: {
   slot: Slot
   meal: string
   onRemove: (slot: Slot) => void
+  onMove: (slot: Slot) => void
   moving: boolean
 }) {
   // On the link, not the <li>, so pressing the menu button never starts a drag.
@@ -90,12 +93,22 @@ function Card({
       >
         <CardFace name={slot.recipes.name} />
       </Link>
-      <CardMenu slot={slot} meal={meal} onRemove={onRemove} />
+      <CardMenu slot={slot} meal={meal} moving={moving} onMove={onMove} onRemove={onRemove} />
     </li>
   )
 }
 
-export function MealCell({ date, mealType, slots, week, full, onAdd, onRemove, moving }: Props) {
+export function MealCell({
+  date,
+  mealType,
+  slots,
+  week,
+  full,
+  onAdd,
+  onRemove,
+  onMove,
+  moving,
+}: Props) {
   const meal = mealLabel(date, mealType)
   const { ref, isDropTarget } = useDroppable({
     id: `${date}:${mealType}`,
@@ -122,7 +135,14 @@ export function MealCell({ date, mealType, slots, week, full, onAdd, onRemove, m
   }
 
   const cards = slots.map((slot) => (
-    <Card key={slot.id} slot={slot} meal={meal} onRemove={onRemove} moving={moving(slot.id)} />
+    <Card
+      key={slot.id}
+      slot={slot}
+      meal={meal}
+      onRemove={onRemove}
+      onMove={onMove}
+      moving={moving(slot.id)}
+    />
   ))
   // Mounted for the whole drag so it can widen and collapse, sliding the next cards over. Its
   // negative margin cancels its gap while collapsed, so starting a drag never shifts the row.

@@ -17,14 +17,19 @@ export const ROUND =
 export function CardMenu({
   slot,
   meal,
+  moving,
+  onMove,
   onRemove,
 }: {
   slot: Slot
   meal: string
+  moving: boolean
+  onMove: (slot: Slot) => void
   onRemove: (slot: Slot) => void
 }) {
   return (
-    <DropdownMenu>
+    // Non-modal, so the menu holds no focus trap or body pointer lock to fight the move panel.
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button
           variant="ghost"
@@ -34,11 +39,15 @@ export function CardMenu({
             'absolute top-1 right-1 opacity-0 group-hover/slot:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100 [@media(hover:none)]:opacity-100',
           )}
           aria-label={`Options for ${slot.recipes.name} in ${meal}`}
+          data-slot-menu={slot.id}
         >
           <Ellipsis />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        <DropdownMenuItem disabled={moving} onSelect={() => onMove(slot)}>
+          Move to…
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => onRemove(slot)}>Remove</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

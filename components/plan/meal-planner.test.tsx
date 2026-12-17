@@ -306,6 +306,82 @@ describe('MealPlanner', () => {
     expect(link).toHaveAttribute('role', 'link')
   })
 
+  describe('move panel', () => {
+    const open = (move = vi.fn()) => {
+      plan({
+        move,
+        slotsFor: (d: string, m: string) => (d === '2026-10-16' && m === 'dinner' ? [slot(1)] : []),
+      })
+      const view = render(<MealPlanner />)
+      fireEvent.pointerDown(
+        screen.getByRole('button', { name: 'Options for Pie 1 in Friday dinner' }),
+        { button: 0, ctrlKey: false },
+      )
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Move to…' }))
+      return { move, rerender: view.rerender }
+    }
+
+    it('opens from the card menu', async () => {
+      open()
+      expect(await screen.findByRole('dialog', { name: 'Move Pie 1' })).toBeInTheDocument()
+    })
+
+    it('moves to the picked meal and closes', async () => {
+      const { move } = open()
+      fireEvent.click(await screen.findByRole('button', { name: 'Saturday lunch' }))
+      expect(move).toHaveBeenCalledWith(slot(1), '2026-10-17', 'lunch')
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      await waitFor(() => expect(screen.getByRole('link', { name: 'Pie 1' })).toHaveFocus())
+    })
+
+    it.each([
+      ['Escape', () => fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' })],
+      [
+        'the current meal',
+        () => fireEvent.click(screen.getByRole('button', { name: 'Friday dinner' })),
+      ],
+    ])('returns focus to the card menu on closing with %s', async (_, close) => {
+      open()
+      await screen.findByRole('dialog')
+      close()
+      await waitFor(() =>
+        expect(
+          screen.getByRole('button', { name: 'Options for Pie 1 in Friday dinner' }),
+        ).toHaveFocus(),
+      )
+    })
+
+    it('closes when the week changes', async () => {
+      const { rerender } = open()
+      await screen.findByRole('dialog')
+      mocks.search = 'week=2026-10-04'
+      rerender(<MealPlanner />)
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    })
+
+    it('closes when its recipe leaves the week', async () => {
+      const { rerender } = open()
+      await screen.findByRole('dialog')
+      plan()
+      rerender(<MealPlanner />)
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    })
+
+    it('follows its recipe when it moves within the week', async () => {
+      const { rerender } = open()
+      await screen.findByRole('dialog')
+      const moved = { ...slot(1), date: '2026-10-17', meal_type: 'lunch' as const }
+      plan({
+        slotsFor: (d: string, m: string) => (d === moved.date && m === 'lunch' ? [moved] : []),
+      })
+      rerender(<MealPlanner />)
+      expect(screen.getByRole('button', { name: 'Saturday lunch' })).toHaveAttribute(
+        'aria-current',
+        'true',
+      )
+    })
+  })
+
   describe('drag end', () => {
     const drop = (date: string, mealType: string, move = vi.fn()) => {
       plan({
