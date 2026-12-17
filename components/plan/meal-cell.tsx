@@ -130,6 +130,7 @@ export function MealCell({ date, mealType, slots, week, full, onAdd, onRemove, m
   const picker = {
     planned: slots.map((slot) => slot.recipe_id),
     label: `Add recipe to ${meal}`,
+    'data-add-to': `${date}:${mealType}`,
     onPick: onAdd,
   }
 

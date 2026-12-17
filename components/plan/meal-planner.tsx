@@ -351,7 +351,10 @@ function Planner({ today }: { today: string }) {
                     week={weekSlots}
                     full={plan.dayFull(date)}
                     onAdd={(recipeId) => void plan.add(date, meal, recipeId)}
-                    onRemove={(slot) => void plan.remove(slot)}
+                    onRemove={(slot) => {
+                      focus.leave(slot, plan.slotsFor(slot.date, slot.meal_type))
+                      void plan.remove(slot)
+                    }}
                     moving={plan.moving}
                   />
                 ))}

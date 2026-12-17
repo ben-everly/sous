@@ -23,6 +23,7 @@ type Props = {
   planned?: string[]
   onPick: (recipeId: string) => void
   label: string
+  'data-add-to'?: string
   className?: string
   children: ReactNode
 }
@@ -32,6 +33,7 @@ export function RecipePicker({
   planned = [],
   onPick,
   label,
+  'data-add-to': addTo,
   className,
   children,
 }: Props) {
@@ -45,6 +47,7 @@ export function RecipePicker({
           size="sm"
           disabled={disabled}
           aria-label={label}
+          data-add-to={addTo}
           className={className}
         >
           {children}
