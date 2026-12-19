@@ -77,6 +77,7 @@ const slot = (i: number): Slot => ({
   date: '2026-10-16',
   meal_type: 'dinner',
   recipe_id: `r${i}`,
+  position: 1,
   created_at: '2026-10-01T00:00:00Z',
   recipes: { id: `r${i}`, slug: `pie-${i}`, name: `Pie ${i}` },
 })

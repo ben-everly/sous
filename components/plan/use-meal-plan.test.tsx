@@ -23,6 +23,7 @@ const slot = (date: string, meal_type: MealType, over: Partial<Slot> = {}): Slot
     date,
     meal_type,
     recipe_id: `r${n}`,
+    position: 1,
     created_at: `2026-10-10T00:00:${String(n).padStart(2, '0')}Z`,
     recipes: { id: `r${n}`, slug: `recipe-${n}`, name: `Recipe ${n}` },
     ...over,

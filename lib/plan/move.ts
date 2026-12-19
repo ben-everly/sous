@@ -27,11 +27,14 @@ export function moveBlock(
   return null
 }
 
-// Where a moved slot lands among a meal's slots: it keeps its created_at, and meals read in
-// mealPlanQuery's (created_at, id) order.
+// Where a moved slot lands among a meal's slots: it keeps its position, and meals read in
+// mealPlanQuery's (position, created_at, id) order.
 export function landingIndex(slot: Slot, slots: Slot[]) {
   const at = slots.findIndex(
-    (s) => s.created_at > slot.created_at || (s.created_at === slot.created_at && s.id > slot.id),
+    (s) =>
+      s.position > slot.position ||
+      (s.position === slot.position &&
+        (s.created_at > slot.created_at || (s.created_at === slot.created_at && s.id > slot.id))),
   )
   return at < 0 ? slots.length : at
 }

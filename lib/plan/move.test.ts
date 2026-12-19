@@ -47,17 +47,19 @@ describe('moveBlock', () => {
 })
 
 describe('landingIndex', () => {
-  const at = (id: string, created_at: string) => ({
+  const at = (id: string, position: number, created_at = '2026-01-01') => ({
     ...slot(id, '2026-01-06', 'dinner'),
+    position,
     created_at,
   })
-  const meal = [at('b', '2026-01-02'), at('d', '2026-01-04')]
+  const meal = [at('b', 1, '2026-01-09'), at('d', 2, '2026-01-02')]
 
   it.each([
-    ['before newer slots', at('a', '2026-01-01'), 0],
-    ['between', at('c', '2026-01-03'), 1],
-    ['after older slots', at('e', '2026-01-05'), 2],
-    ['by id on a created_at tie', at('c', '2026-01-02'), 1],
+    ['before higher positions', at('a', 0.5), 0],
+    ['between', at('c', 1.5), 1],
+    ['after lower positions', at('e', 3), 2],
+    ['by created_at on a position tie', at('c', 2, '2026-01-01'), 1],
+    ['by id on a position and created_at tie', at('c', 2, '2026-01-02'), 1],
   ])('places it %s', (_, moved, index) => {
     expect(landingIndex(moved, meal)).toBe(index)
   })

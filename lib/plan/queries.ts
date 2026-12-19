@@ -6,7 +6,7 @@ type Client = SupabaseClient<Database>
 
 // cache-helpers checks list filters against cached rows, so every filtered or grouped column is selected.
 export const SLOT_COLUMNS =
-  'id, kitchen_id, date, meal_type, recipe_id, created_at, recipes(id, slug, name)'
+  'id, kitchen_id, date, meal_type, recipe_id, position, created_at, recipes(id, slug, name)'
 
 export function mealPlanQuery(supabase: Client, kitchenId: string, start: string) {
   return supabase
@@ -15,6 +15,7 @@ export function mealPlanQuery(supabase: Client, kitchenId: string, start: string
     .eq('kitchen_id', kitchenId)
     .gte('date', start)
     .lte('date', weekDates(start)[6])
+    .order('position')
     .order('created_at')
     .order('id')
 }

@@ -12,6 +12,7 @@ const mk = (id: string, date: string, meal_type: Slot['meal_type'], recipe = id)
   date,
   meal_type,
   recipe_id: recipe,
+  position: 1,
   created_at: '2026-10-01T00:00:00Z',
   recipes: { id: recipe, slug: recipe, name: `Pie ${recipe}` },
 })
