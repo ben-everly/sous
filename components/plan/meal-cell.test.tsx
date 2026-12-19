@@ -55,6 +55,7 @@ const setup = (slots: Slot[] = [], over = {}) => {
     onAdd: vi.fn(),
     full: false,
     onRemove: vi.fn(),
+    onMove: vi.fn(),
     moving: () => false,
     ...over,
   }
@@ -169,6 +170,7 @@ describe('MealCell', () => {
       onAdd: vi.fn(),
       full: false,
       onRemove: vi.fn(),
+      onMove: vi.fn(),
       moving: () => false,
     }
     const { rerender } = render(<MealCell {...props} slots={[]} />)
@@ -193,10 +195,33 @@ describe('MealCell', () => {
     )
   })
 
+  const menu = () =>
+    fireEvent.pointerDown(
+      screen.getByRole('button', { name: 'Options for Pie 1 in Sunday dinner' }),
+      { button: 0, ctrlKey: false },
+    )
+
   it('removes without confirmation', () => {
     const p = setup([slot(1)])
-    fireEvent.click(screen.getByRole('button', { name: 'Remove Pie 1 from Sunday dinner' }))
+    menu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove' }))
     expect(p.onRemove).toHaveBeenCalledWith(slot(1))
+  })
+
+  it('opens the move panel for the recipe', () => {
+    const p = setup([slot(1)])
+    menu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Move to…' }))
+    expect(p.onMove).toHaveBeenCalledWith(slot(1))
+  })
+
+  it("can't move a recipe again while its move is pending", () => {
+    setup([slot(1)], { moving: (id: string) => id === 's1' })
+    menu()
+    expect(screen.getByRole('menuitem', { name: 'Move to…' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
   })
 
   it('keeps add enabled when the day has room', () => {

@@ -61,7 +61,8 @@ test('plan: add a recipe to today, persist across reload, remove it', async ({ p
   await page.reload()
   await expect(link).toBeVisible()
 
-  await page.getByRole('button', { name: `Remove Ambrosia from ${where}`, exact: true }).click()
+  await page.getByRole('button', { name: `Options for Ambrosia in ${where}`, exact: true }).click()
+  await page.getByRole('menuitem', { name: 'Remove' }).click()
   await expect(link).toHaveCount(0)
   await expect(page.getByText(`Removed "Ambrosia" from ${where}`)).toBeVisible()
 })
@@ -72,7 +73,7 @@ test('plan: drag a recipe to another meal, persist across reload, undo', async (
   const link = page.getByRole('link', { name: 'Ambrosia', exact: true })
   const lunch = page.getByRole('button', { name: `Add recipe to ${weekday} lunch` })
   const inMeal = (meal: string) =>
-    page.getByRole('button', { name: `Remove Ambrosia from ${weekday} ${meal}`, exact: true })
+    page.getByRole('button', { name: `Options for Ambrosia in ${weekday} ${meal}`, exact: true })
 
   await page.clock.setFixedTime(now)
   await page.goto('/')
@@ -235,7 +236,7 @@ test('plan: dragging to the edge of a day scrolls it to reach later meals', asyn
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 5 })
   await page.mouse.up()
   await expect(
-    page.getByRole('button', { name: 'Remove Ambrosia from Monday dinner', exact: true }),
+    page.getByRole('button', { name: 'Options for Ambrosia in Monday dinner', exact: true }),
   ).toHaveCount(1)
 })
 
@@ -262,7 +263,7 @@ const keyboardToDinner = async (
 test('plan: a keyboard drop keeps focus on the moved card', async ({ page }) => {
   const link = await keyboardToDinner(page, 'Space')
   await expect(
-    page.getByRole('button', { name: 'Remove Ambrosia from Monday dinner', exact: true }),
+    page.getByRole('button', { name: 'Options for Ambrosia in Monday dinner', exact: true }),
   ).toHaveCount(1)
   await expect(link).toBeFocused()
 })
@@ -277,7 +278,7 @@ test('plan: numpad arrows step a keyboard drag', async ({ page }) => {
     ),
   )
   await expect(
-    page.getByRole('button', { name: 'Remove Ambrosia from Monday dinner', exact: true }),
+    page.getByRole('button', { name: 'Options for Ambrosia in Monday dinner', exact: true }),
   ).toHaveCount(1)
 })
 
@@ -290,7 +291,7 @@ test('plan: a rejected keyboard drop keeps focus on the card', async ({ page }) 
   const link = await keyboardToDinner(page, 'Space')
   await expect(page.getByText("Couldn't move Ambrosia. It's back in Monday lunch.")).toBeVisible()
   await expect(
-    page.getByRole('button', { name: 'Remove Ambrosia from Monday lunch', exact: true }),
+    page.getByRole('button', { name: 'Options for Ambrosia in Monday lunch', exact: true }),
   ).toHaveCount(1)
   await expect(link).toBeFocused()
 })
@@ -313,7 +314,7 @@ test('plan: a keyboard drop leaves focus alone once the user moves it', async ({
   release()
   await refetch
   await expect(
-    page.getByRole('button', { name: 'Remove Ambrosia from Monday lunch', exact: true }),
+    page.getByRole('button', { name: 'Options for Ambrosia in Monday lunch', exact: true }),
   ).toHaveCount(1)
   expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true)
 })
@@ -337,7 +338,7 @@ test('plan: arrow keys step a keyboard drag from meal to meal', async ({ page })
   await page.keyboard.press('Space')
 
   await expect(
-    page.getByRole('button', { name: 'Remove Ambrosia from Tuesday breakfast', exact: true }),
+    page.getByRole('button', { name: 'Options for Ambrosia in Tuesday breakfast', exact: true }),
   ).toHaveCount(1)
 })
 
@@ -355,7 +356,7 @@ test('plan: quick keys land where they point', async ({ page }) => {
   for (const key of ['ArrowUp', 'ArrowUp', 'ArrowLeft', 'Space']) await page.keyboard.press(key)
 
   await expect(
-    page.getByRole('button', { name: 'Remove Ambrosia from Tuesday breakfast', exact: true }),
+    page.getByRole('button', { name: 'Options for Ambrosia in Tuesday breakfast', exact: true }),
   ).toHaveCount(1)
 })
 
@@ -363,6 +364,106 @@ test('plan: Tab cancels a keyboard drag instead of dropping the card', async ({ 
   await keyboardToDinner(page, 'Tab')
   await expect(page.getByText('Ambrosia stays in Monday lunch.')).toBeAttached()
   await expect(
-    page.getByRole('button', { name: 'Remove Ambrosia from Monday lunch', exact: true }),
+    page.getByRole('button', { name: 'Options for Ambrosia in Monday lunch', exact: true }),
   ).toHaveCount(1)
+})
+
+const addAmbrosia = async (page: Page, meal: string) => {
+  await page.clock.setFixedTime(new Date(2026, 10, 30, 12))
+  await page.goto('/plan')
+  await page.getByRole('button', { name: `Add recipe to ${meal}` }).click()
+  await page.getByPlaceholder('Search recipes...').fill('ambros')
+  await page.getByRole('option', { name: 'Ambrosia', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  return page.getByRole('button', { name: `Options for Ambrosia in ${meal}`, exact: true })
+}
+
+test('plan: removing through the card menu shows Undo and focuses the remaining recipe', async ({
+  page,
+}) => {
+  const options = await addAmbrosia(page, 'Monday lunch')
+  await page.getByRole('button', { name: 'Add recipe to Monday lunch' }).click()
+  await page.getByPlaceholder('Search recipes...').fill('angel food cake')
+  await page.getByRole('option', { name: 'Angel Food Cake', exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+
+  await options.click()
+  await page.getByRole('menuitem', { name: 'Remove' }).click()
+
+  await expect(page.getByText('Removed "Ambrosia" from Monday lunch')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Ambrosia', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Angel Food Cake', exact: true })).toBeFocused()
+})
+
+test('plan: move a recipe through its menu with the mouse', async ({ page }) => {
+  const options = await addAmbrosia(page, 'Saturday dinner')
+  await options.scrollIntoViewIfNeeded()
+  const y = await page.evaluate(() => window.scrollY)
+  expect(y).toBeGreaterThan(0)
+
+  await options.click()
+  await page.getByRole('menuitem', { name: 'Move to…' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Sunday breakfast' }).click()
+
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(
+    page.getByRole('button', { name: 'Options for Ambrosia in Sunday breakfast', exact: true }),
+  ).toHaveCount(1)
+  await expect(page.getByText('Moved "Ambrosia" to Sunday breakfast')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Ambrosia', exact: true })).toBeFocused()
+  expect(await page.evaluate(() => window.scrollY)).toBe(y)
+  await expect(page.locator('body')).not.toHaveCSS('pointer-events', 'none')
+})
+
+test('plan: move a recipe through its menu with the keyboard', async ({ page }) => {
+  const options = await addAmbrosia(page, 'Monday lunch')
+  await options.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menuitem', { name: 'Move to…' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await page.getByRole('dialog').getByRole('button', { name: 'Tuesday dinner' }).focus()
+  // Focus inside the dialog's aria-hidden backdrop goes unannounced in some screen readers.
+  const hidden = page.evaluateHandle(
+    () =>
+      new Promise<boolean>((resolve) =>
+        document.addEventListener(
+          'focusin',
+          (e) => resolve(!!(e.target as Element).closest('[aria-hidden="true"]')),
+          { once: true },
+        ),
+      ),
+  )
+  await page.keyboard.press('Enter')
+
+  await expect(
+    page.getByRole('button', { name: 'Options for Ambrosia in Tuesday dinner', exact: true }),
+  ).toHaveCount(1)
+  await expect(page.getByRole('link', { name: 'Ambrosia', exact: true })).toBeFocused()
+  expect(await (await hidden).jsonValue()).toBe(false)
+})
+
+test('plan: picking the current meal closes the move panel and moves nothing', async ({ page }) => {
+  const options = await addAmbrosia(page, 'Monday lunch')
+  await options.click()
+  await page.getByRole('menuitem', { name: 'Move to…' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Monday lunch' }).click()
+
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(options).toHaveCount(1)
+  await expect(page.getByText(/^Moved "Ambrosia"/)).toHaveCount(0)
+  await expect(page.locator('body')).not.toHaveCSS('pointer-events', 'none')
+  await expect(options).toBeFocused()
+})
+
+test('plan: Escape closes the move panel back to the card menu', async ({ page }) => {
+  const options = await addAmbrosia(page, 'Monday lunch')
+  await options.focus()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(options).toBeFocused()
 })
