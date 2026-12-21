@@ -128,7 +128,7 @@ describe('RecipePicker', () => {
     type('pie')
     await advance(300)
     fireEvent.click(screen.getByText('Apple Pie'))
-    expect(onPick).toHaveBeenCalledWith('r1')
+    expect(onPick).toHaveBeenCalledWith(hits[1])
     expect(screen.queryByPlaceholderText('Search recipes...')).not.toBeInTheDocument()
     open()
     expect(screen.getByPlaceholderText('Search recipes...')).toHaveValue('')

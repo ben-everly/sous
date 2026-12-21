@@ -5,6 +5,7 @@ import { useDragOperation, useDraggable, useDroppable } from '@dnd-kit/react'
 import { Plus, Utensils } from 'lucide-react'
 import { CardMenu, ROUND } from './card-menu'
 import { RecipePicker } from './recipe-picker'
+import type { RecipeHit } from '@/lib/recipes/queries'
 import type { Slot } from '@/lib/plan/queries'
 import { landingIndex, moveBlock, REASON } from '@/lib/plan/move'
 import { cn } from '@/lib/utils'
@@ -131,7 +132,7 @@ export function MealCell({
     planned: slots.map((slot) => slot.recipe_id),
     label: `Add recipe to ${meal}`,
     'data-add-to': `${date}:${mealType}`,
-    onPick: onAdd,
+    onPick: (r: RecipeHit) => onAdd(r.id),
   }
 
   const cards = slots.map((slot) => (

@@ -12,10 +12,14 @@ vi.mock('./recipe-picker', () => ({
   }: {
     disabled?: boolean
     label: string
-    onPick: (recipeId: string) => void
+    onPick: (recipe: { id: string; slug: string; name: string }) => void
     children?: React.ReactNode
   }) => (
-    <button disabled={disabled} aria-label={label} onClick={() => onPick('r9')}>
+    <button
+      disabled={disabled}
+      aria-label={label}
+      onClick={() => onPick({ id: 'r9', slug: 'pie', name: 'Pie' })}
+    >
       {children}
     </button>
   ),

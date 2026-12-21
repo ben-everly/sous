@@ -15,13 +15,13 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { queryStatus } from '@/lib/data/query-status'
 import { useDebouncedValue } from '@/components/plan/use-debounced-value'
-import { searchRecipesQuery } from '@/lib/recipes/queries'
+import { searchRecipesQuery, type RecipeHit } from '@/lib/recipes/queries'
 import { createClient } from '@/lib/supabase/client'
 
 type Props = {
   disabled?: boolean
   planned?: string[]
-  onPick: (recipeId: string) => void
+  onPick: (recipe: RecipeHit) => void
   label: string
   'data-add-to'?: string
   className?: string
@@ -55,8 +55,8 @@ export function RecipePicker({
       </PopoverTrigger>
       <RecipePopoverContent
         planned={planned}
-        onPick={(id) => {
-          onPick(id)
+        onPick={(recipe) => {
+          onPick(recipe)
           setOpen(false)
         }}
       />
@@ -70,25 +70,19 @@ export function RecipePopoverContent({
   onCloseAutoFocus,
 }: {
   planned: string[]
-  onPick: (recipeId: string) => void
+  onPick: (recipe: RecipeHit) => void
   onCloseAutoFocus?: (e: Event) => void
 }) {
   return (
     <PopoverContent className="w-64 p-0" align="start" onCloseAutoFocus={onCloseAutoFocus}>
-      <RecipeSearch planned={planned} onPick={onPick} />
+      <Search planned={planned} onPick={onPick} />
     </PopoverContent>
   )
 }
 
 // Mounted only while the popover is open, so closed pickers hold no query or debounce, and
 // reopening starts from a blank search.
-function RecipeSearch({
-  planned,
-  onPick,
-}: {
-  planned: string[]
-  onPick: (recipeId: string) => void
-}) {
+function Search({ planned, onPick }: { planned: string[]; onPick: (recipe: RecipeHit) => void }) {
   const [supabase] = useState(createClient)
   const [input, setInput] = useState('')
   const term = input.trim()
@@ -124,7 +118,7 @@ function RecipeSearch({
               key={hit.id}
               value={hit.id}
               disabled={added || status === 'stale'}
-              onSelect={() => onPick(hit.id)}
+              onSelect={() => onPick(hit)}
             >
               {hit.name}
               {added && (
