@@ -365,6 +365,7 @@ function Planner({ today }: { today: string }) {
                       void plan.remove(slot)
                     }}
                     onMove={(slot) => setPanel({ id: slot.id, week: start })}
+                    onSwap={plan.swap}
                     moving={plan.moving}
                   />
                 ))}

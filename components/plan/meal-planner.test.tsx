@@ -28,21 +28,30 @@ vi.mock('@dnd-kit/react', async (importActual) => {
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(mocks.search) }))
 vi.mock('./use-meal-plan', () => ({ useMealPlan: mocks.plan }))
 vi.mock('@/components/kitchens/current-kitchen', () => ({ useCurrentKitchen: () => 'k1' }))
-vi.mock('./recipe-picker', () => ({
-  RecipePicker: ({
-    disabled,
-    label,
-    children,
-  }: {
-    disabled?: boolean
-    label: string
-    children?: React.ReactNode
-  }) => (
-    <button disabled={disabled} aria-label={label}>
-      {children}
-    </button>
-  ),
-}))
+vi.mock('./recipe-picker', async () => {
+  const { PopoverContent } =
+    await vi.importActual<typeof import('@/components/ui/popover')>('@/components/ui/popover')
+  return {
+    RecipePopoverContent: ({ onCloseAutoFocus }: { onCloseAutoFocus?: (e: Event) => void }) => (
+      <PopoverContent onCloseAutoFocus={onCloseAutoFocus}>
+        <input placeholder="Search recipes..." />
+      </PopoverContent>
+    ),
+    RecipePicker: ({
+      disabled,
+      label,
+      children,
+    }: {
+      disabled?: boolean
+      label: string
+      children?: React.ReactNode
+    }) => (
+      <button disabled={disabled} aria-label={label}>
+        {children}
+      </button>
+    ),
+  }
+})
 
 import { MealPlanner } from './meal-planner'
 
@@ -57,6 +66,7 @@ const plan = (over = {}) =>
     add: vi.fn(),
     remove: vi.fn(),
     move: vi.fn(),
+    swap: vi.fn(),
     moving: () => false,
     ...over,
   }))
@@ -381,6 +391,33 @@ describe('MealPlanner', () => {
         'aria-current',
         'true',
       )
+    })
+  })
+
+  describe('swap picker', () => {
+    const open = () => openFromMenu('Swap for…')
+
+    it('returns focus to the card menu on Escape', async () => {
+      open()
+      await screen.findByPlaceholderText('Search recipes...')
+      fireEvent.keyDown(screen.getByPlaceholderText('Search recipes...'), { key: 'Escape' })
+      await waitFor(() =>
+        expect(
+          screen.getByRole('button', { name: 'Options for Pie 1 in Friday dinner' }),
+        ).toHaveFocus(),
+      )
+    })
+
+    it('leaves focus on the control a click outside moved it to', async () => {
+      open()
+      await screen.findByPlaceholderText('Search recipes...')
+      const other = screen.getByRole('button', { name: 'Add recipe to Friday lunch' })
+      fireEvent.pointerDown(other)
+      act(() => other.focus())
+      await waitFor(() =>
+        expect(screen.queryByPlaceholderText('Search recipes...')).not.toBeInTheDocument(),
+      )
+      expect(other).toHaveFocus()
     })
   })
 
