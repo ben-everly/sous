@@ -17,7 +17,7 @@ import { SLOT_COLUMNS, mealPlanQuery, type Slot } from '@/lib/plan/queries'
 import { MAX_SLOTS_PER_DAY, mealLabel, shiftWeek, type MealType } from '@/lib/plan/week'
 
 const FRESH = Infinity
-const MOVE = ['move-slot']
+const CHANGE = ['change-slot']
 
 export function useMealPlan(kitchenId: string, start: string) {
   const [supabase] = useState(createClient)
@@ -100,14 +100,14 @@ export function useMealPlan(kitchenId: string, start: string) {
     schema: 'public',
   })
   // Both rows, so sync covers the reads the card leaves and the ones it lands in.
-  type Move = [from: Slot, to: Slot]
+  type Change = [from: Slot, to: Slot]
   const write = {
-    mutationKey: MOVE,
+    mutationKey: CHANGE,
     meta: {
       syncs: 'meal_plan_slots' as const,
       handled: [NO_ROW, DAY_LIMIT, UNIQUE_VIOLATION] as const,
     },
-    mutationFn: async ([, to]: Move) => {
+    mutationFn: async ([, to]: Change) => {
       const { error } = await supabase
         .from('meal_plan_slots')
         .update({ date: to.date, meal_type: to.meal_type })
@@ -116,9 +116,9 @@ export function useMealPlan(kitchenId: string, start: string) {
         .single()
       if (error) throw error
     },
-    onMutate: ([, to]: Move) => upsertItem(to),
-    onError: async (e: unknown, [from]: Move) => {
-      // A 0-row move (removed, or its kitchen trashed) is a no-op: the settle refetch drops the row.
+    onMutate: ([, to]: Change) => upsertItem(to),
+    onError: async (e: unknown, [from]: Change) => {
+      // A 0-row change (removed, or its kitchen trashed) is a no-op: the settle refetch drops the row.
       if (codeOf(e) === NO_ROW) return
       await upsertItem(from)
       const [name, meal, why] = [from.recipes.name, mealLabel(from.date, from.meal_type), reason(e)]
@@ -129,28 +129,28 @@ export function useMealPlan(kitchenId: string, start: string) {
     },
   }
   const undo = useMutation(write)
-  const move = useMutation({
+  const edit = useMutation({
     ...write,
-    onSuccess: (_data: void, [from, to]: Move) =>
+    onSuccess: (_data: void, [from, to]: Change) =>
       void toast(`Moved "${to.recipes.name}" to ${mealLabel(to.date, to.meal_type)}`, {
         id: `move-${to.id}`,
         duration: 8000,
-        action: { label: 'Undo', onClick: () => shift(undo, to, from.date, from.meal_type) },
+        action: { label: 'Undo', onClick: () => change(undo, to, from) },
       }),
   })
   const moving = (id: string) =>
     queryClient.isMutating({
-      mutationKey: MOVE,
-      predicate: (m) => (m.state.variables as Move)[0].id === id,
+      mutationKey: CHANGE,
+      predicate: (m) => (m.state.variables as Change)[0].id === id,
     }) > 0
-  const shift = (m: typeof move, from: Slot, date: string, mealType: MealType) => {
-    // One move per slot at a time: a failed one's rollback would land over the later one.
+  const change = (m: typeof edit, from: Slot, to: Slot) => {
+    // One change per slot at a time: a failed one's rollback would land over the later one.
     if (moving(from.id)) return void toast.error(`${from.recipes.name} is still moving. Try again.`)
-    m.mutate([from, { ...from, date, meal_type: mealType }])
+    m.mutate([from, to])
   }
-  // Re-renders when a move settles; `moving` reads the cache itself, since mutate() marks the
-  // move pending before this count catches up.
-  useIsMutating({ mutationKey: MOVE })
+  // Re-renders when a change settles; `moving` reads the cache itself, since mutate() marks the
+  // change pending before this count catches up.
+  useIsMutating({ mutationKey: CHANGE })
 
   return {
     status: queryStatus(query),
@@ -163,7 +163,8 @@ export function useMealPlan(kitchenId: string, start: string) {
       (query.data ?? []).filter((s) => s.date === date).length >= MAX_SLOTS_PER_DAY,
     add,
     remove: (slot: Slot) => del.mutate(slot),
-    move: (slot: Slot, date: string, mealType: MealType) => shift(move, slot, date, mealType),
+    move: (slot: Slot, date: string, mealType: MealType) =>
+      change(edit, slot, { ...slot, date, meal_type: mealType }),
     moving,
   }
 }
