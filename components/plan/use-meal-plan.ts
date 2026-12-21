@@ -78,25 +78,39 @@ export function useMealPlan(kitchenId: string, start: string) {
   const del = useDeleteMutation(supabase.from('meal_plan_slots'), ['id'], SLOT_COLUMNS, {
     meta: { syncs: 'meal_plan_slots' },
     onError,
-    onSuccess: (slot: Slot | null, { id }) => {
+    onSuccess: (slot: Slot | null, removed) => {
       // Its move's or swap's Undo would otherwise bring the slot back until the settle refetch.
-      toast.dismiss(`slot-${id}`)
+      toast.dismiss(`slot-${removed.id}`)
       // A 0-row delete (already gone, or its kitchen trashed) resolves null: nothing to undo.
       if (!slot) return
-      toast(`Removed "${slot.recipes.name}" from ${mealLabel(slot.date, slot.meal_type)}`, {
-        id: `remove-${slot.id}`,
+      // As the user saw it: the server's row can predate a move still pending.
+      const was = { ...slot, ...removed }
+      const index = before(was)
+      toast(`Removed "${was.recipes.name}" from ${mealLabel(was.date, was.meal_type)}`, {
+        id: `remove-${was.id}`,
         duration: 8000,
         action: {
           label: 'Undo',
+          // Added at the end, then moved back to its old index in the meal as it stands now. Chained
+          // on the promise: a per-call onSuccess is dropped once the shared observer mutates again.
+          // The hook's onError already toasts a failure.
           onClick: () =>
-            upsert.mutate([
-              {
-                kitchen_id: slot.kitchen_id,
-                date: slot.date,
-                meal_type: slot.meal_type,
-                recipe_id: slot.recipe_id,
-              },
-            ]),
+            void upsert
+              .mutateAsync([
+                {
+                  kitchen_id: was.kitchen_id,
+                  date: was.date,
+                  meal_type: was.meal_type,
+                  recipe_id: was.recipe_id,
+                },
+              ])
+              .then(
+                (rows) => {
+                  const back = rows?.[0]
+                  if (back) shift(undo, back, { date: back.date, mealType: back.meal_type, index })
+                },
+                () => {},
+              ),
         },
       })
     },
