@@ -53,22 +53,42 @@ export function RecipePicker({
           {children}
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-64 p-0" align="start">
-        <Search
-          planned={planned}
-          onPick={(id) => {
-            onPick(id)
-            setOpen(false)
-          }}
-        />
-      </PopoverContent>
+      <RecipePopoverContent
+        planned={planned}
+        onPick={(id) => {
+          onPick(id)
+          setOpen(false)
+        }}
+      />
     </Popover>
+  )
+}
+
+export function RecipePopoverContent({
+  planned,
+  onPick,
+  onCloseAutoFocus,
+}: {
+  planned: string[]
+  onPick: (recipeId: string) => void
+  onCloseAutoFocus?: (e: Event) => void
+}) {
+  return (
+    <PopoverContent className="w-64 p-0" align="start" onCloseAutoFocus={onCloseAutoFocus}>
+      <RecipeSearch planned={planned} onPick={onPick} />
+    </PopoverContent>
   )
 }
 
 // Mounted only while the popover is open, so closed pickers hold no query or debounce, and
 // reopening starts from a blank search.
-function Search({ planned, onPick }: { planned: string[]; onPick: (recipeId: string) => void }) {
+function RecipeSearch({
+  planned,
+  onPick,
+}: {
+  planned: string[]
+  onPick: (recipeId: string) => void
+}) {
   const [supabase] = useState(createClient)
   const [input, setInput] = useState('')
   const term = input.trim()
