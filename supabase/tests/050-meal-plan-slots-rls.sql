@@ -80,9 +80,21 @@ update public.meal_plan_slots set updated_at = '2000-01-01' where date = current
 set local session_replication_role = origin;
 set local role authenticated;
 
-select lives_ok(
+select throws_ok(
   $$update public.meal_plan_slots set date = current_date + 5, meal_type = 'lunch' where date = current_date + 2$$,
-  'Alice can move her slot to another date and meal'
+  '42501',
+  null,
+  'Alice cannot move a slot by updating it directly'
+);
+select throws_ok(
+  $$update public.meal_plan_slots set position = 2 where date = current_date + 2$$,
+  '42501',
+  null,
+  'Alice cannot update position directly'
+);
+select lives_ok(
+  $$select public.move_slot(id, current_date + 5, 'lunch', 0) from public.meal_plan_slots where date = current_date + 2$$,
+  'Alice can move her slot to another date and meal through move_slot'
 );
 select is(
   (select count(*) from public.meal_plan_slots where date = current_date + 5 and meal_type = 'lunch'),
@@ -117,7 +129,7 @@ select throws_ok(
   'Swapping to a nonexistent recipe fails'
 );
 select throws_ok(
-  $$update public.meal_plan_slots set date = current_date + 1, meal_type = 'dinner' where date = current_date + 5$$,
+  $$select public.move_slot(id, current_date + 1, 'dinner', 0) from public.meal_plan_slots where date = current_date + 5$$,
   '23505',
   null,
   'Moving into a meal that already holds the recipe fails'
@@ -130,8 +142,6 @@ select set_config(
 );
 
 select is((select count(*) from public.meal_plan_slots), 0::bigint, 'Bob sees none of Alice''s slots');
-with u as (update public.meal_plan_slots set meal_type = 'lunch' returning 1)
-select is((select count(*) from u), 0::bigint, 'Bob updating Alice''s slots affects zero rows');
 with u as (update public.meal_plan_slots set recipe_id = 'dddddddd-dddd-dddd-dddd-dddddddddddd' returning 1)
 select is((select count(*) from u), 0::bigint, 'Bob swapping the recipe of Alice''s slots affects zero rows');
 select throws_ok(
@@ -159,8 +169,6 @@ select isnt_empty(
   'Alice trashes her kitchen'
 );
 select is((select count(*) from public.meal_plan_slots), 0::bigint, 'A trashed kitchen''s slots are invisible');
-with u as (update public.meal_plan_slots set meal_type = 'lunch' returning 1)
-select is((select count(*) from u), 0::bigint, 'A trashed kitchen''s slots cannot be moved');
 select throws_ok(
   $$insert into public.meal_plan_slots (kitchen_id, date, meal_type, recipe_id)
     values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', current_date + 4, 'lunch', 'cccccccc-cccc-cccc-cccc-cccccccccccc')$$,
