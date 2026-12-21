@@ -32,7 +32,7 @@ delete from public.meal_plan_slots where ctid in (
 );
 set local session_replication_role = origin;
 
-select plan(9);
+select plan(10);
 
 select is(
   (select count(*) from public.meal_plan_slots where kitchen_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),
@@ -87,6 +87,14 @@ select throws_ok(
   'a day holds at most 100 meal plan slots',
   'Alice moving a slot onto a full day fails'
 );
+with u as (
+  update public.meal_plan_slots set date = date, recipe_id = 'cccccccc-cccc-cccc-cccc-cccccccccccc'
+  where kitchen_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa' and date = '2200-01-01'
+    and recipe_id = 'dddddddd-dddd-dddd-dddd-000000000002'
+  returning 1
+)
+select is((select count(*) from u), 1::bigint,
+  'Alice swapping the recipe of a slot on a full day succeeds, even when the date is resent');
 select is(
   (select count(*) from public.meal_plan_slots where kitchen_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa'),
   50000::bigint,
