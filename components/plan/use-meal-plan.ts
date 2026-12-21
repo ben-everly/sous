@@ -18,6 +18,7 @@ import { MAX_SLOTS_PER_DAY, mealLabel, shiftWeek, type MealType } from '@/lib/pl
 
 const FRESH = Infinity
 const CHANGE = ['change-slot']
+const CHANGEABLE = ['date', 'meal_type', 'recipe_id'] as const
 
 export function useMealPlan(kitchenId: string, start: string) {
   const [supabase] = useState(createClient)
@@ -107,10 +108,15 @@ export function useMealPlan(kitchenId: string, start: string) {
       syncs: 'meal_plan_slots' as const,
       handled: [NO_ROW, DAY_LIMIT, UNIQUE_VIOLATION] as const,
     },
-    mutationFn: async ([, to]: Change) => {
+    mutationFn: async ([from, to]: Change) => {
+      // Only the changed columns: resending the rest from this cache could revert another
+      // client's move or swap of the same slot.
+      const patch = Object.fromEntries(
+        CHANGEABLE.filter((k) => from[k] !== to[k]).map((k) => [k, to[k]]),
+      ) as Partial<Pick<Slot, (typeof CHANGEABLE)[number]>>
       const { error } = await supabase
         .from('meal_plan_slots')
-        .update({ date: to.date, meal_type: to.meal_type })
+        .update(patch)
         .eq('id', to.id)
         .select('id')
         .single()

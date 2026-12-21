@@ -520,7 +520,7 @@ describe('useMealPlan', () => {
       expect(gates).toHaveLength(1)
     })
 
-    it('PATCHes only date and meal_type of that slot', async () => {
+    it('PATCHes only the changed columns of that slot', async () => {
       const a = slot(MON, 'dinner')
       mockSupabase.results.select = { data: [a], error: null }
       const { result } = await render()
@@ -533,6 +533,19 @@ describe('useMealPlan', () => {
       const [body, url] = update.mock.calls[0]
       expect(body).toEqual({ date: WED, meal_type: 'lunch' })
       expect(url.searchParams.get('id')).toBe(`eq.${a.id}`)
+    })
+
+    it('a move within its day leaves the date out of the PATCH', async () => {
+      const a = slot(MON, 'dinner')
+      mockSupabase.results.select = { data: [a], error: null }
+      const { result } = await render()
+      const update = vi.fn(serve(moved(a, MON)))
+      mockSupabase.results.update = update
+
+      act(() => result.current.move(a, MON, 'lunch'))
+
+      await waitFor(() => expect(update).toHaveBeenCalledOnce())
+      expect(update.mock.calls[0][0]).toEqual({ meal_type: 'lunch' })
     })
 
     it('offers an undo that moves it back without a toast of its own', async () => {
