@@ -827,6 +827,30 @@ describe('useMealPlan', () => {
       spy.mockRestore()
     })
 
+    it('an Undo 23503 toasts the deleted-recipe copy without reporting', async () => {
+      const { a, result, queryClient } = await setup()
+      mockSupabase.results.update = serve(swapped(a))
+      mockSupabase.results.select = { data: [swapped(a)], error: null }
+      act(() => result.current.swap(a, hit))
+      await waitFor(() => expect(mockToast).toHaveBeenCalled())
+      await waitFor(() => expect(queryClient.isMutating()).toBe(0))
+      const [, opts] = mockToast.mock.calls[0]
+      mockSupabase.results.update = { data: null, error: { code: '23503', message: 'fk' } }
+      holdReads()
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+      act(() => opts.action.onClick())
+
+      await waitFor(() =>
+        expect(mockToast.error).toHaveBeenCalledWith(
+          '"Recipe 1" no longer exists, so it can\'t be restored. New stays in Monday dinner.',
+        ),
+      )
+      await waitFor(() => expect(result.current.slotsFor(MON, 'dinner')).toEqual([swapped(a)]))
+      expect(spy).not.toHaveBeenCalled()
+      spy.mockRestore()
+    })
+
     it("refuses a swap while the slot's move is pending", async () => {
       const { a, result } = await setup()
       const update = vi.fn(serve(a))

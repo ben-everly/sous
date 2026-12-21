@@ -11,7 +11,14 @@ import {
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
-import { DAY_LIMIT, codeOf, NO_ROW, SLOT_LIMIT, UNIQUE_VIOLATION } from '@/lib/data/db-errors'
+import {
+  DAY_LIMIT,
+  FK_VIOLATION,
+  codeOf,
+  NO_ROW,
+  SLOT_LIMIT,
+  UNIQUE_VIOLATION,
+} from '@/lib/data/db-errors'
 import { queryStatus } from '@/lib/data/query-status'
 import type { RecipeHit } from '@/lib/recipes/queries'
 import { SLOT_COLUMNS, mealPlanQuery, type Slot } from '@/lib/plan/queries'
@@ -138,7 +145,17 @@ export function useMealPlan(kitchenId: string, start: string) {
       )
     },
   }
-  const undo = useMutation(write)
+  const undo = useMutation({
+    ...write,
+    meta: { ...write.meta, handled: [...write.meta.handled, FK_VIOLATION] },
+    onError: async (e: unknown, [from, to]: Change) => {
+      if (codeOf(e) !== FK_VIOLATION) return write.onError(e, [from, to])
+      await upsertItem(from)
+      toast.error(
+        `"${to.recipes.name}" no longer exists, so it can't be restored. ${from.recipes.name} stays in ${mealLabel(from.date, from.meal_type)}.`,
+      )
+    },
+  })
   const edit = useMutation({
     ...write,
     onSuccess: (_data: void, [from, to]: Change) =>
