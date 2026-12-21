@@ -561,7 +561,7 @@ describe('useMealPlan', () => {
       await waitFor(() => expect(mockToast).toHaveBeenCalled())
       const [message, opts] = mockToast.mock.calls[0]
       expect(message).toBe(`Moved "${a.recipes.name}" to Wednesday lunch`)
-      expect(opts).toMatchObject({ id: `move-${a.id}`, duration: 8000 })
+      expect(opts).toMatchObject({ id: `slot-${a.id}`, duration: 8000 })
       update.mockImplementation(serve(a))
       mockSupabase.results.select = { data: [a], error: null }
       act(() => opts.action.onClick())
@@ -573,14 +573,14 @@ describe('useMealPlan', () => {
       expect(mockToast).toHaveBeenCalledOnce()
     })
 
-    it("removing a slot dismisses its move's undo", async () => {
+    it("removing a slot dismisses its toast's undo", async () => {
       const a = slot(MON, 'dinner')
       mockSupabase.results.select = { data: [a], error: null }
       const { result } = await render()
 
       act(() => result.current.remove(a))
 
-      await waitFor(() => expect(mockToast.dismiss).toHaveBeenCalledWith(`move-${a.id}`))
+      await waitFor(() => expect(mockToast.dismiss).toHaveBeenCalledWith(`slot-${a.id}`))
     })
 
     it("a failed remove keeps its move's undo", async () => {

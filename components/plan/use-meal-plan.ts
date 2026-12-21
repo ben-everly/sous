@@ -70,7 +70,7 @@ export function useMealPlan(kitchenId: string, start: string) {
     onError,
     onSuccess: (slot: Slot | null, { id }) => {
       // Its move's Undo would otherwise bring the slot back until the settle refetch.
-      toast.dismiss(`move-${id}`)
+      toast.dismiss(`slot-${id}`)
       // A 0-row delete (already gone, or its kitchen trashed) resolves null: nothing to undo.
       if (slot)
         toast(`Removed "${slot.recipes.name}" from ${mealLabel(slot.date, slot.meal_type)}`, {
@@ -139,7 +139,7 @@ export function useMealPlan(kitchenId: string, start: string) {
     ...write,
     onSuccess: (_data: void, [from, to]: Change) =>
       void toast(`Moved "${to.recipes.name}" to ${mealLabel(to.date, to.meal_type)}`, {
-        id: `move-${to.id}`,
+        id: `slot-${to.id}`,
         duration: 8000,
         action: { label: 'Undo', onClick: () => change(undo, to, from) },
       }),
