@@ -283,10 +283,8 @@ test('plan: numpad arrows step a keyboard drag', async ({ page }) => {
 })
 
 test('plan: a rejected keyboard drop keeps focus on the card', async ({ page }) => {
-  await page.route('**/rest/v1/meal_plan_slots*', (route) =>
-    route.request().method() === 'PATCH'
-      ? route.fulfill({ status: 400, json: { code: 'P0001', message: 'rejected' } })
-      : route.fallback(),
+  await page.route('**/rest/v1/rpc/move_slot', (route) =>
+    route.fulfill({ status: 400, json: { code: 'P0001', message: 'rejected' } }),
   )
   const link = await keyboardToDinner(page, 'Space')
   await expect(page.getByText("Couldn't move Ambrosia. It's back in Monday lunch.")).toBeVisible()
@@ -299,8 +297,7 @@ test('plan: a rejected keyboard drop keeps focus on the card', async ({ page }) 
 test('plan: a keyboard drop leaves focus alone once the user moves it', async ({ page }) => {
   let release = () => {}
   const held = new Promise<void>((r) => (release = r))
-  await page.route('**/rest/v1/meal_plan_slots*', async (route) => {
-    if (route.request().method() !== 'PATCH') return route.fallback()
+  await page.route('**/rest/v1/rpc/move_slot', async (route) => {
     await held
     await route.fulfill({ status: 400, json: { code: 'P0001', message: 'rejected' } })
   })

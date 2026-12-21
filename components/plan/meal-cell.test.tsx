@@ -165,11 +165,11 @@ describe('MealCell drop preview', () => {
     expect(screen.getByText('Tart')).toBeInTheDocument()
   })
 
-  it('previews the card where it will land among the meal', () => {
+  it('previews the card at the end of the meal', () => {
     dnd.over = true
-    dnd.source = { data: { slot: { ...tart, created_at: '2026-09-01T00:00:00Z' } } }
+    dnd.source = { data: { slot: tart } }
     setup([slot(1)])
-    expect(screen.getByText('Tart').compareDocumentPosition(screen.getByText('Pie 1'))).toBe(
+    expect(screen.getByText('Pie 1').compareDocumentPosition(screen.getByText('Tart'))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     )
   })

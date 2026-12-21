@@ -341,7 +341,7 @@ function Planner({ today }: { today: string }) {
             const { date, mealType } = target.data as { date: string; mealType?: MealType }
             if (!mealType || moveBlock(slot, date, mealType, weekSlots)) return
             if (activatorEvent instanceof KeyboardEvent) focus.follow(slot)
-            plan.move(slot, date, mealType)
+            plan.move(slot, { date, mealType, index: plan.slotsFor(date, mealType).length })
           }}
         >
           <div
@@ -394,7 +394,7 @@ function Planner({ today }: { today: string }) {
             week={weekSlots}
             onPick={(slot, to) => {
               returnTo.current = () => focus.toCard(slot)
-              plan.move(slot, to.date, to.mealType)
+              plan.move(slot, { ...to, index: plan.slotsFor(to.date, to.mealType).length })
               setPanel(null)
             }}
             onClose={() => {

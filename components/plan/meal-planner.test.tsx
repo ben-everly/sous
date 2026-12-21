@@ -342,7 +342,11 @@ describe('MealPlanner', () => {
     it('moves to the picked meal and closes', async () => {
       const { move } = open()
       fireEvent.click(await screen.findByRole('button', { name: 'Saturday lunch' }))
-      expect(move).toHaveBeenCalledWith(slot(1), '2026-10-17', 'lunch')
+      expect(move).toHaveBeenCalledWith(slot(1), {
+        date: '2026-10-17',
+        mealType: 'lunch',
+        index: 0,
+      })
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
       await waitFor(() => expect(screen.getByRole('link', { name: 'Pie 1' })).toHaveFocus())
     })
@@ -442,7 +446,11 @@ describe('MealPlanner', () => {
     }
 
     it('moves to an open meal', () => {
-      expect(drop('2026-10-17', 'dinner')).toHaveBeenCalledWith(slot(1), '2026-10-17', 'dinner')
+      expect(drop('2026-10-17', 'dinner')).toHaveBeenCalledWith(slot(1), {
+        date: '2026-10-17',
+        mealType: 'dinner',
+        index: 0,
+      })
     })
 
     it('ignores a meal that already has the recipe', () => {

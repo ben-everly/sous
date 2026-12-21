@@ -1,6 +1,6 @@
 import type { QueryData, SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from '@/types/database.types'
-import { weekDates } from './week'
+import { weekDates, type MealType } from './week'
 
 type Client = SupabaseClient<Database>
 
@@ -21,3 +21,12 @@ export function mealPlanQuery(supabase: Client, kitchenId: string, start: string
 }
 
 export type Slot = QueryData<ReturnType<typeof mealPlanQuery>>[number]
+
+export async function moveSlot(
+  supabase: Client,
+  args: { id: string; date: string; meal_type: MealType; index: number },
+) {
+  const { data, error } = await supabase.rpc('move_slot', args)
+  if (error) throw error
+  return data ?? []
+}

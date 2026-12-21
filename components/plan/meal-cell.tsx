@@ -9,7 +9,7 @@ import { RecipePicker } from './recipe-picker'
 import { SwapPicker } from './swap-picker'
 import type { RecipeHit } from '@/lib/recipes/queries'
 import type { Slot } from '@/lib/plan/queries'
-import { landingIndex, moveBlock, REASON } from '@/lib/plan/move'
+import { moveBlock, REASON } from '@/lib/plan/move'
 import { cn } from '@/lib/utils'
 import { mealLabel, type MealType } from '@/lib/plan/week'
 
@@ -189,9 +189,7 @@ export function MealCell({
   // Mounted for the whole drag so it can widen and collapse, sliding the next cards over. Its
   // negative margin cancels its gap while collapsed, so starting a drag never shifts the row.
   if (slots.length && dragged && block === null)
-    cards.splice(
-      landingIndex(dragged, slots),
-      0,
+    cards.push(
       <li
         key="ghost"
         aria-hidden
