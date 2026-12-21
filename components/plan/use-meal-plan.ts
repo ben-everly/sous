@@ -13,6 +13,7 @@ import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import { DAY_LIMIT, codeOf, NO_ROW, SLOT_LIMIT, UNIQUE_VIOLATION } from '@/lib/data/db-errors'
 import { queryStatus } from '@/lib/data/query-status'
+import type { RecipeHit } from '@/lib/recipes/queries'
 import { SLOT_COLUMNS, mealPlanQuery, type Slot } from '@/lib/plan/queries'
 import { MAX_SLOTS_PER_DAY, mealLabel, shiftWeek, type MealType } from '@/lib/plan/week'
 
@@ -69,7 +70,7 @@ export function useMealPlan(kitchenId: string, start: string) {
     meta: { syncs: 'meal_plan_slots' },
     onError,
     onSuccess: (slot: Slot | null, { id }) => {
-      // Its move's Undo would otherwise bring the slot back until the settle refetch.
+      // Its move's or swap's Undo would otherwise bring the slot back until the settle refetch.
       toast.dismiss(`slot-${id}`)
       // A 0-row delete (already gone, or its kitchen trashed) resolves null: nothing to undo.
       if (slot)
@@ -102,6 +103,7 @@ export function useMealPlan(kitchenId: string, start: string) {
   })
   // Both rows, so sync covers the reads the card leaves and the ones it lands in.
   type Change = [from: Slot, to: Slot]
+  const swapped = (from: Slot, to: Slot) => from.recipe_id !== to.recipe_id
   const write = {
     mutationKey: CHANGE,
     meta: {
@@ -123,14 +125,16 @@ export function useMealPlan(kitchenId: string, start: string) {
       if (error) throw error
     },
     onMutate: ([, to]: Change) => upsertItem(to),
-    onError: async (e: unknown, [from]: Change) => {
+    onError: async (e: unknown, [from, to]: Change) => {
       // A 0-row change (removed, or its kitchen trashed) is a no-op: the settle refetch drops the row.
       if (codeOf(e) === NO_ROW) return
       await upsertItem(from)
       const [name, meal, why] = [from.recipes.name, mealLabel(from.date, from.meal_type), reason(e)]
-      // Says where the card went, since the drop announcement already placed it in the target.
+      const verb = swapped(from, to) ? 'swap' : 'move'
       toast.error(
-        why ? `${why} ${name} is back in ${meal}.` : `Couldn't move ${name}. It's back in ${meal}.`,
+        why
+          ? `${why} ${name} is back in ${meal}.`
+          : `Couldn't ${verb} ${name}. It's back in ${meal}.`,
       )
     },
   }
@@ -138,11 +142,16 @@ export function useMealPlan(kitchenId: string, start: string) {
   const edit = useMutation({
     ...write,
     onSuccess: (_data: void, [from, to]: Change) =>
-      void toast(`Moved "${to.recipes.name}" to ${mealLabel(to.date, to.meal_type)}`, {
-        id: `slot-${to.id}`,
-        duration: 8000,
-        action: { label: 'Undo', onClick: () => change(undo, to, from) },
-      }),
+      void toast(
+        swapped(from, to)
+          ? `Swapped "${from.recipes.name}" for "${to.recipes.name}" in ${mealLabel(to.date, to.meal_type)}`
+          : `Moved "${to.recipes.name}" to ${mealLabel(to.date, to.meal_type)}`,
+        {
+          id: `slot-${to.id}`,
+          duration: 8000,
+          action: { label: 'Undo', onClick: () => change(undo, to, from) },
+        },
+      ),
   })
   const moving = (id: string) =>
     queryClient.isMutating({
@@ -171,6 +180,12 @@ export function useMealPlan(kitchenId: string, start: string) {
     remove: (slot: Slot) => del.mutate(slot),
     move: (slot: Slot, date: string, mealType: MealType) =>
       change(edit, slot, { ...slot, date, meal_type: mealType }),
+    swap: (slot: Slot, recipe: RecipeHit) =>
+      change(edit, slot, {
+        ...slot,
+        recipe_id: recipe.id,
+        recipes: { id: recipe.id, slug: recipe.slug, name: recipe.name },
+      }),
     moving,
   }
 }
