@@ -306,20 +306,22 @@ describe('MealPlanner', () => {
     expect(link).toHaveAttribute('role', 'link')
   })
 
+  const openFromMenu = (item: string, overrides = {}) => {
+    plan({
+      ...overrides,
+      slotsFor: (d: string, m: string) => (d === '2026-10-16' && m === 'dinner' ? [slot(1)] : []),
+    })
+    const { rerender } = render(<MealPlanner />)
+    fireEvent.pointerDown(
+      screen.getByRole('button', { name: 'Options for Pie 1 in Friday dinner' }),
+      { button: 0, ctrlKey: false },
+    )
+    fireEvent.click(screen.getByRole('menuitem', { name: item }))
+    return rerender
+  }
+
   describe('move panel', () => {
-    const open = (move = vi.fn()) => {
-      plan({
-        move,
-        slotsFor: (d: string, m: string) => (d === '2026-10-16' && m === 'dinner' ? [slot(1)] : []),
-      })
-      const view = render(<MealPlanner />)
-      fireEvent.pointerDown(
-        screen.getByRole('button', { name: 'Options for Pie 1 in Friday dinner' }),
-        { button: 0, ctrlKey: false },
-      )
-      fireEvent.click(screen.getByRole('menuitem', { name: 'Move to…' }))
-      return { move, rerender: view.rerender }
-    }
+    const open = (move = vi.fn()) => ({ move, rerender: openFromMenu('Move to…', { move }) })
 
     it('opens from the card menu', async () => {
       open()
