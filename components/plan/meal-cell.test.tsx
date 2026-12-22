@@ -50,21 +50,22 @@ const slot = (i: number): Slot => ({
   recipes: { id: `r${i}`, slug: `pie-${i}`, name: `Pie ${i}` },
 })
 
+const props = (slots: Slot[] = [], over = {}) => ({
+  date: '2026-10-18',
+  mealType: 'dinner' as const,
+  slots,
+  week: slots,
+  onAdd: vi.fn(),
+  full: false,
+  onRemove: vi.fn(),
+  onMove: vi.fn(),
+  moving: () => false,
+  ...over,
+})
 const setup = (slots: Slot[] = [], over = {}) => {
-  const props = {
-    date: '2026-10-18',
-    mealType: 'dinner' as const,
-    slots,
-    week: slots,
-    onAdd: vi.fn(),
-    full: false,
-    onRemove: vi.fn(),
-    onMove: vi.fn(),
-    moving: () => false,
-    ...over,
-  }
-  render(<MealCell {...props} />)
-  return props
+  const p = props(slots, over)
+  render(<MealCell {...p} />)
+  return p
 }
 
 afterEach(() => {
@@ -167,20 +168,11 @@ describe('MealCell', () => {
   })
 
   it('keeps focus on add when the first recipe lands', () => {
-    const props = {
-      date: '2026-10-18',
-      mealType: 'dinner' as const,
-      week: [],
-      onAdd: vi.fn(),
-      full: false,
-      onRemove: vi.fn(),
-      onMove: vi.fn(),
-      moving: () => false,
-    }
-    const { rerender } = render(<MealCell {...props} slots={[]} />)
+    const p = props()
+    const { rerender } = render(<MealCell {...p} />)
     const add = screen.getByRole('button', { name: 'Add recipe to Sunday dinner' })
     add.focus()
-    rerender(<MealCell {...props} slots={[slot(1)]} />)
+    rerender(<MealCell {...p} slots={[slot(1)]} />)
     expect(document.activeElement).toBe(add)
   })
 
