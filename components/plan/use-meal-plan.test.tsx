@@ -440,34 +440,34 @@ describe('useMealPlan', () => {
     await waitFor(() => expect(gets()).toBe(before + 1))
   })
 
-  describe('move', () => {
-    const MON = '2026-10-12'
-    const WED = '2026-10-14'
-    const moved = (s: Slot, date = WED, meal_type: MealType = 'lunch') => ({
-      ...s,
-      date,
-      meal_type,
-    })
-    const serve =
-      (...rows: Slot[]) =>
-      (_: unknown, url: URL) => {
-        const row = rows.find((r) => url.searchParams.get('id') === `eq.${r.id}`)
-        return row
-          ? { data: row, error: null }
-          : { data: null, error: { code: 'PGRST116', message: '0 rows' } }
-      }
-    const holdPatches = () => {
-      const gates: Array<() => void> = []
-      mockSupabase.requestSpy.mockImplementation((m) =>
-        m === 'PATCH' ? new Promise<void>((r) => gates.push(r)) : undefined,
-      )
-      return gates
+  const MON = '2026-10-12'
+  const WED = '2026-10-14'
+  const moved = (s: Slot, date = WED, meal_type: MealType = 'lunch') => ({
+    ...s,
+    date,
+    meal_type,
+  })
+  const serve =
+    (...rows: Slot[]) =>
+    (_: unknown, url: URL) => {
+      const row = rows.find((r) => url.searchParams.get('id') === `eq.${r.id}`)
+      return row
+        ? { data: row, error: null }
+        : { data: null, error: { code: 'PGRST116', message: '0 rows' } }
     }
-    const holdReads = () =>
-      mockSupabase.requestSpy.mockImplementation((m) =>
-        m === 'GET' ? new Promise<void>(() => {}) : undefined,
-      )
+  const holdPatches = () => {
+    const gates: Array<() => void> = []
+    mockSupabase.requestSpy.mockImplementation((m) =>
+      m === 'PATCH' ? new Promise<void>((r) => gates.push(r)) : undefined,
+    )
+    return gates
+  }
+  const holdReads = () =>
+    mockSupabase.requestSpy.mockImplementation((m) =>
+      m === 'GET' ? new Promise<void>(() => {}) : undefined,
+    )
 
+  describe('move', () => {
     it('shows the slot in the target meal before the PATCH resolves', async () => {
       const a = slot(MON, 'dinner')
       mockSupabase.results.select = { data: [a], error: null }
