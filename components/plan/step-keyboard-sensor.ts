@@ -1,16 +1,27 @@
 import { KeyboardSensor } from '@dnd-kit/dom'
 import type { DragDropManager, Draggable } from '@dnd-kit/dom'
 import { isSortable } from '@dnd-kit/dom/sortable'
-import { mealKey, stepMeal, type Meal, type Place } from '@/lib/plan/move'
+import { mealKey, stepPlace, type Meal, type Place } from '@/lib/plan/move'
 import type { Slot } from '@/lib/plan/queries'
+import { track } from './drop-spot'
 
 type Options = ConstructorParameters<typeof KeyboardSensor>[1]
 
 const DIRECTIONS = ['up', 'down', 'left', 'right'] as const
 const key = (k: string) => ([' ', 'Spacebar'].includes(k) ? 'space' : k.toLowerCase())
 
-// Arrow keys jump from meal to meal instead of nudging the card by pixels, so a keyboard drag is
-// never over a gap.
+// The centre of a meal's card slot, where its tray slides to.
+function aim(cell: Element, index: number) {
+  const { first, top, gap, pitch, height } = track(cell)
+  if (first === undefined || top === undefined || !pitch) {
+    const r = cell.getBoundingClientRect()
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+  }
+  return { x: first + index * pitch + (pitch - gap) / 2, y: top + height / 2 }
+}
+
+// Arrow keys step the card from slot to slot and meal to meal instead of nudging it by pixels, so a
+// keyboard drag is never over a gap.
 export class StepKeyboardSensor extends KeyboardSensor {
   // Where the card was last stepped to. Collision detection may briefly report another target, so
   // a keyboard drag's drop spot is read from here.
@@ -37,12 +48,13 @@ export class StepKeyboardSensor extends KeyboardSensor {
     this.step(direction, event)
   }
 
-  // A meal's cards besides the dragged one.
+  // A meal's cards besides the dragged one, in order; the drop spot may have spliced it in anywhere.
   private cards(meal: Meal) {
     const { dragOperation, registry } = this.manager
     return [...registry.droppables]
       .filter((d) => isSortable(d))
       .filter((d) => d.group === mealKey(meal) && d.id !== dragOperation.source?.id)
+      .sort((a, b) => a.index - b.index)
   }
 
   private step(direction: (typeof DIRECTIONS)[number], event: KeyboardEvent) {
@@ -51,18 +63,17 @@ export class StepKeyboardSensor extends KeyboardSensor {
     const dates = [...registry.droppables]
       .map((d) => (d.data as Partial<Meal>).date)
       .filter((d) => d !== undefined)
-    const meal = stepMeal(this.at, direction, [...new Set(dates)].sort())
-    if (!meal) return
-    const cell = registry.droppables.get(mealKey(meal))?.element
+    const size = (m: Meal) => this.cards(m).length
+    const next = stepPlace(this.at, direction, event.shiftKey, [...new Set(dates)].sort(), size)
+    if (!next) return
+    const cell = registry.droppables.get(mealKey(next))?.element
     if (!cell) return
-    // A step lands at the end of the meal.
-    this.at = { ...meal, index: this.cards(meal).length }
-    cell.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-    const { left, top, width, height } = cell.getBoundingClientRect()
-    // Near the cell's start: a full meal runs past the strip's visible edge.
-    this.manager.actions.move({
-      event,
-      to: { x: left + Math.min(width / 2, 40), y: top + height / 2 },
-    })
+    this.at = next
+    // The first move draws the drop spot, which the planner does at once; the second aims at it
+    // once it is scrolled into view.
+    this.manager.actions.move({ event, to: aim(cell, next.index) })
+    const list = cell.querySelector('ul')
+    ;(list?.children[next.index] ?? cell).scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    this.manager.actions.move({ event, to: aim(cell, next.index), propagate: false })
   }
 }

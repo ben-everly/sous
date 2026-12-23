@@ -54,18 +54,26 @@ export const dropMoves = (slot: Slot, place: Place, week: Slot[]) =>
   !dragBlock(slot, place.date, place.mealType, week) && !atIndex(week, slot, place)
 
 // Days run down the page and meals across each day, so up/down keep the meal and change the day.
-export function stepMeal(
-  at: Meal,
+// `size` counts a meal's slots without the dragged one, so a place's index runs 0..size.
+export function stepPlace(
+  at: Place,
   direction: 'up' | 'down' | 'left' | 'right',
+  jump: boolean,
   dates: string[],
-): Meal | null {
+  size: (m: Meal) => number,
+): Place | null {
   const by = direction === 'up' || direction === 'left' ? -1 : 1
-  if (direction === 'left' || direction === 'right') {
-    const mealType = MEAL_TYPES[MEAL_TYPES.indexOf(at.mealType) + by]
-    return mealType ? { date: at.date, mealType } : null
+  const end = (m: Meal) => ({ ...m, index: size(m) })
+  if (direction === 'up' || direction === 'down') {
+    const date = dates[dates.indexOf(at.date) + by]
+    return date ? end({ date, mealType: at.mealType }) : null
   }
-  const date = dates[dates.indexOf(at.date) + by]
-  return date ? { date, mealType: at.mealType } : null
+  const index = at.index + by
+  if (!jump && index >= 0 && index <= size(at)) return { ...at, index }
+  const mealType = MEAL_TYPES[MEAL_TYPES.indexOf(at.mealType) + by]
+  if (!mealType) return null
+  const meal = { date: at.date, mealType }
+  return jump || by < 0 ? end(meal) : { ...meal, index: 0 }
 }
 
 // The cached rows a move changes, as move_slot changes them: `to` is the slot in its new meal at

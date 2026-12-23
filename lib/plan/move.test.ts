@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { moveBlock, movedRows, stepMeal } from './move'
+import { moveBlock, movedRows, stepPlace, type Meal, type Place } from './move'
 import type { Slot } from './queries'
 import { MAX_SLOTS_PER_DAY, type MealType } from './week'
 
@@ -46,26 +46,66 @@ describe('moveBlock', () => {
   })
 })
 
-describe('stepMeal', () => {
+describe('stepPlace', () => {
   const dates = ['2026-01-05', '2026-01-06', '2026-01-07']
-  const at = { date: '2026-01-06', mealType: 'lunch' as const }
-
-  it.each([
-    ['left', { date: '2026-01-06', mealType: 'breakfast' }],
-    ['right', { date: '2026-01-06', mealType: 'dinner' }],
-    ['up', { date: '2026-01-05', mealType: 'lunch' }],
-    ['down', { date: '2026-01-07', mealType: 'lunch' }],
-  ] as const)('steps %s to the neighbouring meal', (dir, next) => {
-    expect(stepMeal(at, dir, dates)).toEqual(next)
+  // Two cards in every meal besides the dragged one, so indexes run 0..2.
+  const size = () => 2
+  const at = (mealType: MealType, index: number, date = '2026-01-06'): Place => ({
+    date,
+    mealType,
+    index,
   })
 
   it.each([
-    ['left', { date: '2026-01-06', mealType: 'breakfast' }],
-    ['right', { date: '2026-01-06', mealType: 'dinner' }],
-    ['up', { date: '2026-01-05', mealType: 'lunch' }],
-    ['down', { date: '2026-01-07', mealType: 'lunch' }],
-  ] as const)('stops at the %s edge', (dir, edge) => {
-    expect(stepMeal(edge, dir, dates)).toBeNull()
+    ['left', at('lunch', 1), at('lunch', 0)],
+    ['right', at('lunch', 1), at('lunch', 2)],
+  ] as const)('steps %s one card slot within the meal', (dir, from, to) => {
+    expect(stepPlace(from, dir, false, dates, size)).toEqual(to)
+  })
+
+  it('steps right past the last slot to the start of the next meal', () => {
+    expect(stepPlace(at('lunch', 2), 'right', false, dates, size)).toEqual(at('dinner', 0))
+  })
+
+  it("steps left past the first slot to the previous meal's last slot", () => {
+    const sizes = (m: Meal) => (m.mealType === 'breakfast' ? 3 : 2)
+    expect(stepPlace(at('lunch', 0), 'left', false, dates, sizes)).toEqual(at('breakfast', 3))
+  })
+
+  it.each([
+    ['left', at('breakfast', 0)],
+    ['right', at('dinner', 2)],
+  ] as const)('stops past the %s end of the day', (dir, from) => {
+    expect(stepPlace(from, dir, false, dates, size)).toBeNull()
+  })
+
+  it.each([
+    ['left', at('lunch', 2), at('breakfast', 2)],
+    ['right', at('lunch', 0), at('dinner', 2)],
+  ] as const)('jumps %s to the end of the next meal', (dir, from, to) => {
+    expect(stepPlace(from, dir, true, dates, size)).toEqual(to)
+  })
+
+  it.each([
+    ['left', at('breakfast', 2)],
+    ['right', at('dinner', 0)],
+  ] as const)('stops a %s jump at the end of the day', (dir, from) => {
+    expect(stepPlace(from, dir, true, dates, size)).toBeNull()
+  })
+
+  it.each([
+    ['up', at('lunch', 0, '2026-01-05')],
+    ['down', at('lunch', 0, '2026-01-07')],
+  ] as const)('steps %s to the end of the same meal on the next day', (dir, to) => {
+    const sizes = (m: Meal) => (m.date === '2026-01-06' ? 2 : 0)
+    expect(stepPlace(at('lunch', 1), dir, false, dates, sizes)).toEqual(to)
+  })
+
+  it.each([
+    ['up', at('lunch', 1, '2026-01-05')],
+    ['down', at('lunch', 1, '2026-01-07')],
+  ] as const)('stops %s at the edge of the week', (dir, from) => {
+    expect(stepPlace(from, dir, false, dates, size)).toBeNull()
   })
 })
 

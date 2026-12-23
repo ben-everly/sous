@@ -423,6 +423,69 @@ test('plan: arrow keys step a keyboard drag from meal to meal', async ({ page })
   ).toHaveCount(1)
 })
 
+test('plan: a keyboard step right holds the card over its drop spot', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 10, 30, 12))
+  await page.goto('/plan')
+  for (const [query, name] of [
+    ['ambros', 'Ambrosia'],
+    ['salad', undefined],
+  ] as const) {
+    await page.getByRole('button', { name: 'Add recipe to Monday lunch' }).click()
+    await page.getByPlaceholder('Search recipes...').fill(query)
+    const options = page.getByRole('option', name ? { name, exact: true } : {})
+    await options.first().click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+  const link = page.getByRole('link', { name: 'Ambrosia', exact: true })
+  await link.focus()
+  await page.keyboard.press('Space')
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByText('Ambrosia is position 2 of 2 in Monday lunch.')).toBeAttached()
+
+  const centre = async (l: Locator) => {
+    const b = (await l.boundingBox())!
+    return b.x + b.width / 2
+  }
+  const spot = link.locator('xpath=ancestor::li')
+  const overlay = page.locator('[data-dnd-overlay]')
+  await expect
+    .poll(async () => Math.abs((await centre(overlay)) - (await centre(spot))))
+    .toBeLessThan(2)
+})
+
+test('plan: a keyboard step to the end of a meal scrolls its drop spot into view', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.clock.setFixedTime(new Date(2026, 10, 30, 12))
+  await page.goto('/plan')
+  const add = async (meal: string, query: string, nth: number) => {
+    await page.getByRole('button', { name: `Add recipe to Monday ${meal}` }).click()
+    await page.getByPlaceholder('Search recipes...').fill(query)
+    await page
+      .getByRole('option', { name: new RegExp(query, 'i') })
+      .nth(nth)
+      .click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+  await add('breakfast', 'ambros', 0)
+  for (let i = 0; i < 4; i++) await add('lunch', 'salad', i)
+  const link = page.getByRole('link', { name: 'Ambrosia', exact: true })
+  await link.scrollIntoViewIfNeeded()
+  await link.focus()
+  await page.keyboard.press('Space')
+  await page.keyboard.press('Shift+ArrowRight')
+  await expect(page.getByText('Ambrosia is position 5 of 5 in Monday lunch.')).toBeAttached()
+
+  const strip = link.locator('xpath=ancestor::div[contains(@class, "overflow-x-auto")]')
+  const ghost = (await page.locator('[data-flip="ghost"]').boundingBox())!
+  const clip = (await strip.boundingBox())!
+  expect(ghost.x).toBeGreaterThanOrEqual(clip.x - 1)
+  expect(ghost.x + ghost.width).toBeLessThanOrEqual(clip.x + clip.width + 1)
+  const overlay = (await page.locator('[data-dnd-overlay]').boundingBox())!
+  expect(Math.abs(overlay.x + overlay.width / 2 - (ghost.x + ghost.width / 2))).toBeLessThan(2)
+})
+
 test('plan: quick keys land where they point', async ({ page }) => {
   await page.clock.setFixedTime(new Date(2026, 11, 3, 12))
   await page.goto('/plan')
@@ -439,6 +502,37 @@ test('plan: quick keys land where they point', async ({ page }) => {
   await expect(
     page.getByRole('button', { name: 'Options for Ambrosia in Tuesday breakfast', exact: true }),
   ).toHaveCount(1)
+})
+
+test('plan: arrow keys reorder a recipe within its meal, persist across reload', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date(2026, 10, 30, 12))
+  await page.goto('/plan')
+  const names: string[] = []
+  for (let i = 0; i < 3; i++) names.push(await addNth(page, 'dinner', 'salad', i))
+  const [first, second, third] = names
+  await expect.poll(() => mealOrder(page, 'dinner')).toEqual(names)
+
+  await page.getByRole('link', { name: third, exact: true }).focus()
+  for (const key of ['Space', 'ArrowLeft', 'ArrowLeft', 'Space']) await page.keyboard.press(key)
+  await expect.poll(() => mealOrder(page, 'dinner')).toEqual([third, first, second])
+  await expect(page.getByText(/^Moved "/)).toHaveCount(0)
+
+  await page.reload()
+  await expect.poll(() => mealOrder(page, 'dinner')).toEqual([third, first, second])
+})
+
+test('plan: Shift+Arrow jumps a keyboard drag to the end of the next meal', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 10, 30, 12))
+  await page.goto('/plan')
+  const ambrosia = await addNth(page, 'breakfast', 'ambros', 0)
+  const lunch = [await addNth(page, 'lunch', 'salad', 0), await addNth(page, 'lunch', 'salad', 1)]
+
+  await page.getByRole('link', { name: ambrosia, exact: true }).focus()
+  for (const key of ['Space', 'Shift+ArrowRight', 'Space']) await page.keyboard.press(key)
+
+  await expect.poll(() => mealOrder(page, 'lunch')).toEqual([...lunch, ambrosia])
 })
 
 test('plan: Tab cancels a keyboard drag instead of dropping the card', async ({ page }) => {

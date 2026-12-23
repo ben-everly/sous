@@ -426,7 +426,8 @@ function useDropSpot(
       if (place !== undefined) flushSync(() => put(slot, place))
     },
     // A keyboard drag goes where it was last stepped.
-    step: (slot: Slot, place: Place | null) => place && put(slot, place),
+    // Drawn at once, so the sensor can scroll the spot into view.
+    step: (slot: Slot, place: Place | null) => place && flushSync(() => put(slot, place)),
     end: () => {
       const last = latest.current
       set(null)
