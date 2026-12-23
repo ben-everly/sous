@@ -363,8 +363,13 @@ function Monitor({
 // element between meals behind React's back, which breaks React's next render of either list.
 type Spot = Place & { id: string }
 
-function useDropSpot(slotsFor: (date: string, meal: MealType) => Slot[], week: Slot[]) {
+function useDropSpot(
+  slotsFor: (date: string, meal: MealType) => Slot[],
+  week: Slot[],
+  placing: (id: string) => boolean,
+) {
   const [spot, setSpot] = useState<Spot | null>(null)
+  const [landings, setLandings] = useState<Spot[]>([])
   // Read at drop, which can come before the last spot has rendered.
   const latest = useRef(spot)
   const set = (next: Spot | null) => {
@@ -383,6 +388,11 @@ function useDropSpot(slotsFor: (date: string, meal: MealType) => Slot[], week: S
         ? { id: slot.id, ...place }
         : null,
     )
+  // A dropped card's move draws it in its new spot only once its optimistic write lands, after the
+  // drop; clearing the spot at the drop would draw it back home for a frame. It lands until that
+  // write does, then the plan alone places the card, even through later moves in its meal.
+  const landed = landings.filter((l) => placing(l.id))
+  if (landed.length !== landings.length) setLandings(landed)
   const draw = (slots: Slot[], at: Spot, date: string, mealType: MealType) => {
     const rest = slots.filter((s) => s.id !== at.id)
     const dragged = week.find((s) => s.id === at.id)
@@ -394,7 +404,7 @@ function useDropSpot(slotsFor: (date: string, meal: MealType) => Slot[], week: S
     // while the card itself waits at the end of its own meal, which so keeps its width.
     meal: (date: string, mealType: MealType) => {
       const here = { date, mealType }
-      const slots = slotsFor(date, mealType)
+      const slots = landed.reduce((s, at) => draw(s, at, date, mealType), slotsFor(date, mealType))
       const dragged = spot && week.find((s) => s.id === spot.id)
       if (!spot || !dragged) return { slots }
       const home = { date: dragged.date, mealType: dragged.meal_type }
@@ -415,6 +425,7 @@ function useDropSpot(slotsFor: (date: string, meal: MealType) => Slot[], week: S
       set(null)
       return last
     },
+    land: (at: Spot) => setLandings((ls) => [...ls.filter((l) => l.id !== at.id), at]),
   }
 }
 
@@ -424,7 +435,7 @@ function Planner({ today }: { today: string }) {
 
   const shownDates = weekDates(plan.week)
   const weekSlots = shownDates.flatMap((d) => MEAL_TYPES.flatMap((m) => plan.slotsFor(d, m)))
-  const drop = useDropSpot(plan.slotsFor, weekSlots)
+  const drop = useDropSpot(plan.slotsFor, weekSlots, plan.placing)
   const plugins = useDragPlugins(weekSlots, drop.spot)
   const focus = useCardFocus(plan.moving)
   // The panel reads its recipe from the plan, which a settle refetch can change while it's open.
@@ -485,7 +496,7 @@ function Planner({ today }: { today: string }) {
               // A drop into another meal remounts the card there.
               if (keyboard(operation)) focus.follow(slot)
               if (canceled || !spot || !dropMoves(slot, spot, weekSlots)) return
-              plan.move(slot, spot)
+              if (plan.move(slot, spot)) drop.land(spot)
             }}
             onScroll={(manager) => {
               const operation = manager.dragOperation

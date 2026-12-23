@@ -75,9 +75,10 @@ const plan = (over = {}) =>
     dayFull: () => false,
     add: vi.fn(),
     remove: vi.fn(),
-    move: vi.fn(),
+    move: vi.fn(() => true),
     swap: vi.fn(),
     moving: () => false,
+    placing: () => false,
     ...over,
   }))
 
@@ -445,11 +446,12 @@ describe('MealPlanner', () => {
       '2026-10-16:lunch': [tart],
       '2026-10-17:lunch': [pie, { ...slot(1), id: 's5', date: '2026-10-17', meal_type: 'lunch' }],
     }
-    const setup = () => {
-      const move = vi.fn()
+    const setup = (placing?: (id: string) => boolean) => {
+      const move = vi.fn(() => true)
       plan({
         move,
         slotsFor: (d: string, m: string) => slots[`${d}:${m}`] ?? [],
+        ...(placing && { placing }),
       })
       render(<MealPlanner />)
       return move
@@ -569,6 +571,63 @@ describe('MealPlanner', () => {
         expect.objectContaining({ index: 0 }),
       )
       expect(move).toHaveBeenCalledWith(slot(1), expect.objectContaining({ index: 1 }))
+    })
+
+    it('leaves a placed drop to the plan when the card moves again', () => {
+      let busy = false
+      plan({
+        slotsFor: (d: string, m: string) => slots[`${d}:${m}`] ?? [],
+        placing: (id: string) => busy && id === 's1',
+      })
+      const { rerender } = render(<MealPlanner />)
+      const home = names()
+      point({ date: '2026-10-16', mealType: 'lunch', index: 0 })
+      busy = true
+      drop(null)
+      expect(names()).not.toEqual(home)
+      busy = false
+      rerender(<MealPlanner />)
+      busy = true
+      rerender(<MealPlanner />)
+      expect(names()).toEqual(home)
+    })
+
+    it('draws a refused move back at home', () => {
+      plan({
+        slotsFor: (d: string, m: string) => slots[`${d}:${m}`] ?? [],
+        move: vi.fn(() => false),
+        placing: (id: string) => id === 's1',
+      })
+      render(<MealPlanner />)
+      const home = names()
+      point({ date: '2026-10-16', mealType: 'lunch', index: 0 })
+      drop(null)
+      expect(names()).toEqual(home)
+    })
+
+    it("gives a new drag no hysteresis from an earlier drop's landing spot", () => {
+      setup((id) => id === 's1')
+      point({ date: '2026-10-16', mealType: 'lunch', index: 0 })
+      drop(null)
+      point(undefined)
+      expect(mocks.pointed).toHaveBeenLastCalledWith(
+        expect.anything(),
+        expect.anything(),
+        slot(1),
+        expect.anything(),
+        null,
+      )
+    })
+
+    it("keeps an earlier drop's card in place while another card is dragged", () => {
+      setup((id) => id === 's1')
+      point({ date: '2026-10-16', mealType: 'lunch', index: 0 })
+      drop(null)
+      point(
+        { date: '2026-10-17', mealType: 'lunch', index: 1 },
+        { id: 's4', data: { slot: slot(4) } },
+      )
+      expect(names()).toEqual(['Pie 1', 'Pie 2', 'Pie 4', 'Pie 3', 'ghost Pie 4', 'Pie 1'])
     })
 
     it('drops nothing where the card started', () => {

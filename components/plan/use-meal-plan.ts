@@ -10,7 +10,7 @@ import {
   useUpsertItem,
   useUpsertMutation,
 } from '@supabase-cache-helpers/postgrest-react-query'
-import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useIsMutating, useMutation, useMutationState, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
 import {
@@ -29,6 +29,8 @@ import { MAX_SLOTS_PER_DAY, mealLabel, shiftWeek, weekOf, type MealType } from '
 
 const FRESH = Infinity
 const CHANGE = ['change-slot']
+// Under CHANGE, a prefix that matches both a slot's moves and its swaps.
+const MOVE = [...CHANGE, 'move']
 
 export function useMealPlan(kitchenId: string, start: string) {
   const [supabase] = useState(createClient)
@@ -139,7 +141,7 @@ export function useMealPlan(kitchenId: string, start: string) {
   type Move = [from: Slot, to: Slot]
   type Moved = { was: Slot; index: number; undone: [wrote: Slot, old: Slot][] }
   const write = {
-    mutationKey: CHANGE,
+    mutationKey: MOVE,
     // One at a time, in order: each sends an index counted with the moves before it already made,
     // and the server ranks it against the meal as it stands when the call runs.
     scope: { id: 'move_slot' },
@@ -201,7 +203,7 @@ export function useMealPlan(kitchenId: string, start: string) {
         duration: 8000,
         action: {
           label: 'Undo',
-          onClick: () => shift(undo, to, { date: was.date, mealType: was.meal_type, index }),
+          onClick: () => void shift(undo, to, { date: was.date, mealType: was.meal_type, index }),
         },
       })
     },
@@ -265,12 +267,17 @@ export function useMealPlan(kitchenId: string, start: string) {
       predicate: (m) => (m.state.variables as Move)[0].id === id,
     }) > 0
   // Places a slot at an index of a meal; the server ranks it against the meal as it stands then.
+  // Whether the move started.
   const shift = (m: typeof move, slot: Slot, place: Place) => {
     // One move per slot at a time: a failed one's rollback would land over the later one.
-    if (moving(slot.id)) return void toast.error(`${slot.recipes.name} is still moving. Try again.`)
-    if (atIndex(weekRows(slot), slot, place)) return
+    if (moving(slot.id)) {
+      toast.error(`${slot.recipes.name} is still moving. Try again.`)
+      return false
+    }
+    if (atIndex(weekRows(slot), slot, place)) return false
     const { date, mealType, index } = place
     m.mutate([slot, { ...slot, date, meal_type: mealType, position: index + 1 }])
+    return true
   }
   const change = (m: typeof swap, from: Slot, to: Slot) => {
     if (moving(from.id)) return void toast.error(`${from.recipes.name} is still moving. Try again.`)
@@ -279,6 +286,11 @@ export function useMealPlan(kitchenId: string, start: string) {
   // Re-renders when a move or swap settles; `moving` reads the cache itself, since mutate() marks
   // it pending before this count catches up.
   useIsMutating({ mutationKey: CHANGE })
+  // Moves whose optimistic write isn't in the cache yet: onMutate's result is their context.
+  const placing = useMutationState({
+    filters: { mutationKey: MOVE, status: 'pending' },
+    select: (m) => (m.state.context === undefined ? (m.state.variables as Move)[0].id : null),
+  })
 
   return {
     status: queryStatus(query),
@@ -298,5 +310,6 @@ export function useMealPlan(kitchenId: string, start: string) {
         recipes: { id: recipe.id, slug: recipe.slug, name: recipe.name },
       }),
     moving,
+    placing: (id: string) => placing.includes(id),
   }
 }

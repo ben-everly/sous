@@ -602,6 +602,21 @@ describe('useMealPlan', () => {
       expect(result.current.slotsFor(MON, 'dinner')).toEqual([x, { ...y, position: 2 }])
     })
 
+    it('stops placing a move once its optimistic write is in, though its call is pending', async () => {
+      const a = slot(MON, 'dinner')
+      mockSupabase.results.select = { data: [a], error: null }
+      const { result } = await render()
+      const gates = holdMoves()
+
+      act(() => result.current.move(a, { date: WED, mealType: 'lunch', index: 0 }))
+
+      expect(result.current.placing(a.id)).toBe(true)
+      await waitFor(() => expect(result.current.slotsFor(WED, 'lunch')).toEqual([moved(a)]))
+      await waitFor(() => expect(result.current.placing(a.id)).toBe(false))
+      expect(result.current.moving(a.id)).toBe(true)
+      expect(gates).toHaveLength(1)
+    })
+
     it('ignores another move of a slot while its move is pending', async () => {
       const a = slot(MON, 'dinner')
       mockSupabase.results.select = { data: [a], error: null }
@@ -689,6 +704,7 @@ describe('useMealPlan', () => {
       act(() => opts.action.onClick())
 
       expect(mockToast.error).toHaveBeenCalledWith('Recipe 1 is still moving. Try again.')
+      expect(result.current.move(moved(a), { date: MON, mealType: 'dinner', index: 0 })).toBe(false)
       await new Promise((r) => setTimeout(r, 50))
       expect(gates).toHaveLength(1)
     })
