@@ -1,15 +1,21 @@
 'use client'
 
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
 import {
   DragDropProvider,
   DragOverlay,
   KeyboardSensor,
   PointerSensor,
+  useDragDropManager,
+  useDragDropMonitor,
   useDragOperation,
+  type DragDropEventHandlers,
 } from '@dnd-kit/react'
-import { useDragPlugins } from './drag-announcements'
+import { useLatest } from '@dnd-kit/react/hooks'
+import { PointerActivationConstraints, type DragDropManager } from '@dnd-kit/dom'
+import { keyboard, slotOf, useDragPlugins } from './drag-announcements'
+import { pointerSpot, type Point } from './drop-spot'
 import { BADGE, CARD, CardFace, FACE, MealCell, SPINE, TRAY } from './meal-cell'
 import { MovePanel } from './move-panel'
 import { StepKeyboardSensor } from './step-keyboard-sensor'
@@ -22,7 +28,7 @@ import { useToday } from './use-today'
 import { useWeek } from './use-week'
 import { WeekPicker } from './week-picker'
 import type { Slot } from '@/lib/plan/queries'
-import { dayRefuses, moveBlock, REASON } from '@/lib/plan/move'
+import { dayRefuses, dragBlock, dropMoves, REASON, sameMeal, type Place } from '@/lib/plan/move'
 import {
   MEAL_TYPES,
   type MealType,
@@ -38,9 +44,20 @@ import { cn } from '@/lib/utils'
 // The negative margin keeps the days' content aligned with the header.
 const DAYS = 'divide-foreground/8 mt-6 -mx-2.5 grid divide-y'
 
+const { activationConstraints: pointerDefaults } = PointerSensor.defaults
+
 // Enter is left to open the recipe link; Space alone picks a card up.
 const SENSORS = [
-  PointerSensor,
+  PointerSensor.configure({
+    // dnd-kit starts a mouse drag on a handle at the press, and the handle is the recipe link: a
+    // click must still open it.
+    activationConstraints: (event, source) =>
+      event.pointerType === 'mouse'
+        ? [new PointerActivationConstraints.Distance({ value: 5 })]
+        : typeof pointerDefaults === 'function'
+          ? pointerDefaults(event, source)
+          : pointerDefaults,
+  }),
   {
     plugin: StepKeyboardSensor,
     options: {
@@ -66,7 +83,7 @@ function Day({
   full?: boolean
   children: ReactNode
 }) {
-  const dragged = (useDragOperation().source?.data as { slot?: Slot } | undefined)?.slot
+  const dragged = slotOf(useDragOperation().source?.data)
   return (
     <section
       data-past={date < today || undefined}
@@ -306,13 +323,109 @@ export function MealPlanner() {
   )
 }
 
+type Handlers = DragDropEventHandlers
+
+// Not DragDropProvider's handlers: the provider runs them in a transition. It holds the next drop
+// target until that renders, and with it a keyboard step never changed the drop target. A drop's
+// spot would clear late, after a failed move's rollback, and remount the card focus followed.
+type Scroll = (manager: DragDropManager) => void
+
+function Monitor({
+  onScroll,
+  ...handlers
+}: Pick<Handlers, 'onDragEnd' | 'onDragMove'> & { onScroll: Scroll }) {
+  const latest = useLatest({ ...handlers, onScroll })
+  const [stable] = useState<typeof handlers>(() => ({
+    onDragEnd: (...args) => latest.current?.onDragEnd?.(...args),
+    onDragMove: (...args) => latest.current?.onDragMove?.(...args),
+  }))
+  useDragDropMonitor(stable)
+  const manager = useDragDropManager()
+  const dragging = !!useDragOperation().source
+  // Auto-scroll moves the meals under a pointer held still, and that fires no dragmove.
+  useEffect(() => {
+    if (!dragging || !manager) return
+    let frame = 0
+    const scrolled = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(() => latest.current?.onScroll(manager))
+    }
+    document.addEventListener('scroll', scrolled, { capture: true, passive: true })
+    return () => {
+      cancelAnimationFrame(frame)
+      document.removeEventListener('scroll', scrolled, { capture: true })
+    }
+  }, [dragging, manager, latest])
+  return null
+}
+
+// Where a drag would drop its card, drawn by React. dnd-kit's own sorting moves the card's
+// element between meals behind React's back, which breaks React's next render of either list.
+type Spot = Place & { id: string }
+
+function useDropSpot(slotsFor: (date: string, meal: MealType) => Slot[], week: Slot[]) {
+  const [spot, setSpot] = useState<Spot | null>(null)
+  // Read at drop, which can come before the last spot has rendered.
+  const latest = useRef(spot)
+  const set = (next: Spot | null) => {
+    const was = latest.current
+    if (
+      was === next ||
+      (was && next && was.id === next.id && was.index === next.index && sameMeal(was, next))
+    )
+      return
+    latest.current = next
+    setSpot(next)
+  }
+  const put = (slot: Slot, place: Place | null) =>
+    set(
+      place && !dragBlock(slot, place.date, place.mealType, week)
+        ? { id: slot.id, ...place }
+        : null,
+    )
+  const draw = (slots: Slot[], at: Spot, date: string, mealType: MealType) => {
+    const rest = slots.filter((s) => s.id !== at.id)
+    const dragged = week.find((s) => s.id === at.id)
+    return dragged && sameMeal(at, { date, mealType }) ? rest.toSpliced(at.index, 0, dragged) : rest
+  }
+
+  return {
+    // A spot in the card's own meal reorders it there. One in another meal draws a ghost there,
+    // while the card itself waits at the end of its own meal, which so keeps its width.
+    meal: (date: string, mealType: MealType) => {
+      const here = { date, mealType }
+      const slots = slotsFor(date, mealType)
+      const dragged = spot && week.find((s) => s.id === spot.id)
+      if (!spot || !dragged) return { slots }
+      const home = { date: dragged.date, mealType: dragged.meal_type }
+      if (sameMeal(spot, home)) return { slots: draw(slots, spot, date, mealType) }
+      if (sameMeal(spot, here)) return { slots, ghost: { slot: dragged, index: spot.index } }
+      if (!sameMeal(home, here)) return { slots }
+      return { slots: [...slots.filter((s) => s.id !== spot.id), dragged], away: spot.id }
+    },
+    spot: () => latest.current,
+    point: (slot: Slot, to: Point, manager: DragDropManager) => {
+      const place = pointerSpot(to, manager, slot, week, latest.current)
+      if (place !== undefined) put(slot, place)
+    },
+    // A keyboard drag goes where it was last stepped.
+    step: (slot: Slot, place: Place | null) => place && put(slot, place),
+    end: () => {
+      const last = latest.current
+      set(null)
+      return last
+    },
+  }
+}
+
 function Planner({ today }: { today: string }) {
   const { start, go } = useWeek(today)
   const plan = useMealPlan(useCurrentKitchen(), start)
 
   const shownDates = weekDates(plan.week)
   const weekSlots = shownDates.flatMap((d) => MEAL_TYPES.flatMap((m) => plan.slotsFor(d, m)))
-  const plugins = useDragPlugins(weekSlots)
+  const drop = useDropSpot(plan.slotsFor, weekSlots)
+  const plugins = useDragPlugins(weekSlots, drop.spot)
   const focus = useCardFocus(plan.moving)
   // The panel reads its recipe from the plan, which a settle refetch can change while it's open.
   // It closes on a week change too: Back/Forward keeps the old week's slots until the new ones load.
@@ -331,19 +444,7 @@ function Planner({ today }: { today: string }) {
         <LoadError message="Could not load your plan." onRetry={plan.retry} />
       )}
       {plan.status === 'ready' && (
-        <DragDropProvider
-          sensors={SENSORS}
-          plugins={plugins}
-          onDragEnd={({ operation: { source, target, activatorEvent }, canceled }) => {
-            focus.clear()
-            if (canceled || !source || !target) return
-            const { slot } = source.data as { slot: Slot }
-            const { date, mealType } = target.data as { date: string; mealType?: MealType }
-            if (!mealType || moveBlock(slot, date, mealType, weekSlots)) return
-            if (activatorEvent instanceof KeyboardEvent) focus.follow(slot)
-            plan.move(slot, { date, mealType, index: plan.slotsFor(date, mealType).length })
-          }}
-        >
+        <DragDropProvider sensors={SENSORS} plugins={plugins}>
           <div
             inert={plan.stale}
             aria-busy={plan.stale}
@@ -356,7 +457,7 @@ function Planner({ today }: { today: string }) {
                     key={meal}
                     date={date}
                     mealType={meal}
-                    slots={plan.slotsFor(date, meal)}
+                    {...drop.meal(date, meal)}
                     week={weekSlots}
                     full={plan.dayFull(date)}
                     onAdd={(recipeId) => void plan.add(date, meal, recipeId)}
@@ -372,6 +473,34 @@ function Planner({ today }: { today: string }) {
               </Day>
             ))}
           </div>
+          <Monitor
+            onDragEnd={({ operation, nativeEvent, canceled }, manager) => {
+              const slot = slotOf(operation.source?.data)
+              // dnd-kit applies a pointer move a frame later, so a drop can come before the last one.
+              if (slot && nativeEvent instanceof PointerEvent && !canceled)
+                drop.point(slot, { x: nativeEvent.clientX, y: nativeEvent.clientY }, manager)
+              focus.clear()
+              const spot = drop.end()
+              if (!slot) return
+              // A drop into another meal remounts the card there.
+              if (keyboard(operation)) focus.follow(slot)
+              if (canceled || !spot || !dropMoves(slot, spot, weekSlots)) return
+              plan.move(slot, spot)
+            }}
+            onScroll={(manager) => {
+              const operation = manager.dragOperation
+              const slot = slotOf(operation.source?.data)
+              if (slot && !keyboard(operation))
+                drop.point(slot, operation.position.current, manager)
+            }}
+            onDragMove={({ operation, to }, manager) => {
+              const slot = slotOf(operation.source?.data)
+              if (!slot) return
+              if (!keyboard(operation))
+                return drop.point(slot, to ?? operation.position.current, manager)
+              drop.step(slot, StepKeyboardSensor.placeOf(manager))
+            }}
+          />
           {/* The strips clip their overflow, so the dragged card is drawn above them. */}
           {/* No drop animation: the drop preview already shows where the card lands. */}
           <DragOverlay dropAnimation={null}>
@@ -383,7 +512,7 @@ function Planner({ today }: { today: string }) {
                 )}
               >
                 <div className={FACE}>
-                  <CardFace name={(source.data as { slot: Slot }).slot.recipes.name} />
+                  <CardFace name={slotOf(source.data)?.recipes.name ?? ''} />
                 </div>
               </div>
             )}

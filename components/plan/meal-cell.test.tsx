@@ -54,14 +54,19 @@ vi.mock('./swap-picker', () => ({
 const dnd = vi.hoisted(() => ({
   over: false,
   source: undefined as unknown,
-  draggable: vi.fn<(input: { id: string; disabled?: boolean }) => { ref: () => void }>(() => ({
-    ref: () => {},
-  })),
+  sortable: vi.fn<
+    (input: { id: string; index: number; group: string; disabled?: boolean }) => {
+      ref: () => void
+      handleRef: () => void
+    }
+  >(() => ({ ref: () => {}, handleRef: () => {} })),
 }))
 vi.mock('@dnd-kit/react', () => ({
-  useDraggable: dnd.draggable,
   useDroppable: () => ({ ref: () => {}, isDropTarget: dnd.over }),
   useDragOperation: () => ({ source: dnd.source }),
+}))
+vi.mock('@dnd-kit/react/sortable', () => ({
+  useSortable: dnd.sortable,
 }))
 
 import { MealCell } from './meal-cell'
@@ -97,7 +102,7 @@ const setup = (slots: Slot[] = [], over = {}) => {
 }
 
 afterEach(() => {
-  dnd.draggable.mockClear()
+  dnd.sortable.mockClear()
   cleanup()
   dnd.over = false
   dnd.source = undefined
@@ -145,46 +150,36 @@ describe('MealCell drop reasons', () => {
     expect(screen.getByText('Already in this meal')).toBeInTheDocument()
   })
 
+  it('keeps the not-allowed cursor on a refused meal while a card in it is the target', () => {
+    dnd.source = { data: { slot: other } }
+    setup([slot(1)])
+    expect(screen.getByText('dinner').parentElement!.className).toContain(
+      ':has([data-drop-target]))]:cursor-not-allowed!',
+    )
+  })
+
   it('shows no reason when nothing is dragged', () => {
     setup([slot(1)])
     expect(screen.queryByText('Already in this meal')).toBeNull()
   })
 })
 
-describe('MealCell drop preview', () => {
-  const tart = { ...slot(1), id: 's-tart', recipe_id: 'r7', date: '2026-10-17' }
-  tart.recipes = { ...tart.recipes, name: 'Tart' }
-
-  it.each([
-    ['an empty meal', []],
-    ['a meal with recipes', [slot(1)]],
-  ])('previews the dragged card in %s while hovered', (_, slots) => {
-    dnd.over = true
-    dnd.source = { data: { slot: tart } }
-    setup(slots)
-    expect(screen.getByText('Tart')).toBeInTheDocument()
-  })
-
-  it('previews the card at the end of the meal', () => {
-    dnd.over = true
-    dnd.source = { data: { slot: tart } }
-    setup([slot(1)])
-    expect(screen.getByText('Pie 1').compareDocumentPosition(screen.getByText('Tart'))).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
+describe('MealCell sorting', () => {
+  it("sorts each card by its place in the meal's group", () => {
+    setup([slot(1), slot(2)])
+    expect(dnd.sortable).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 's1', index: 0, group: '2026-10-18:dinner' }),
+    )
+    expect(dnd.sortable).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 's2', index: 1, group: '2026-10-18:dinner' }),
     )
   })
 
-  it('shows no preview until the meal is hovered', () => {
-    dnd.source = { data: { slot: tart } }
-    setup([slot(1)])
-    expect(screen.queryByText('Tart')).toBeNull()
-  })
-
-  it('shows no preview where the card cannot drop', () => {
+  it("keeps an empty meal's add button while a card is over it", () => {
     dnd.over = true
     dnd.source = { data: { slot: { ...slot(1), date: '2026-10-17' } } }
-    setup([slot(1)])
-    expect(screen.getAllByText('Pie 1')).toHaveLength(1)
+    setup([])
+    expect(screen.getByRole('button', { name: 'Add recipe to Sunday dinner' })).toBeEnabled()
   })
 })
 
@@ -211,10 +206,8 @@ describe('MealCell', () => {
 
   it("can't pick up a card while its move is pending", () => {
     setup([slot(1), slot(2)], { moving: (id: string) => id === 's1' })
-    expect(dnd.draggable).toHaveBeenCalledWith(
-      expect.objectContaining({ id: 's1', disabled: true }),
-    )
-    expect(dnd.draggable).toHaveBeenCalledWith(
+    expect(dnd.sortable).toHaveBeenCalledWith(expect.objectContaining({ id: 's1', disabled: true }))
+    expect(dnd.sortable).toHaveBeenCalledWith(
       expect.objectContaining({ id: 's2', disabled: false }),
     )
   })

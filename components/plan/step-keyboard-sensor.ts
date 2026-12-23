@@ -1,6 +1,7 @@
 import { KeyboardSensor } from '@dnd-kit/dom'
-import type { Draggable } from '@dnd-kit/dom'
-import { stepMeal, type Meal } from '@/lib/plan/move'
+import type { DragDropManager, Draggable } from '@dnd-kit/dom'
+import { isSortable } from '@dnd-kit/dom/sortable'
+import { mealKey, stepMeal, type Meal, type Place } from '@/lib/plan/move'
 import type { Slot } from '@/lib/plan/queries'
 
 type Options = ConstructorParameters<typeof KeyboardSensor>[1]
@@ -11,12 +12,18 @@ const key = (k: string) => ([' ', 'Spacebar'].includes(k) ? 'space' : k.toLowerC
 // Arrow keys jump from meal to meal instead of nudging the card by pixels, so a keyboard drag is
 // never over a gap.
 export class StepKeyboardSensor extends KeyboardSensor {
-  // Where the card was last stepped to; collision detection may briefly report another target.
-  private at: Meal | null = null
+  // Where the card was last stepped to. Collision detection may briefly report another target, so
+  // a keyboard drag's drop spot is read from here.
+  private at: Place | null = null
+
+  static placeOf(manager: DragDropManager) {
+    return manager.sensors.find((s) => s instanceof StepKeyboardSensor)?.at ?? null
+  }
 
   protected handleStart(event: KeyboardEvent, source: Draggable, options: Options) {
     const { slot } = source.data as { slot: Slot }
-    this.at = { date: slot.date, mealType: slot.meal_type }
+    const index = isSortable(source) ? source.index : 0
+    this.at = { date: slot.date, mealType: slot.meal_type, index }
     super.handleStart(event, source, options)
   }
 
@@ -30,18 +37,26 @@ export class StepKeyboardSensor extends KeyboardSensor {
     this.step(direction, event)
   }
 
+  // A meal's cards besides the dragged one.
+  private cards(meal: Meal) {
+    const { dragOperation, registry } = this.manager
+    return [...registry.droppables]
+      .filter((d) => isSortable(d))
+      .filter((d) => d.group === mealKey(meal) && d.id !== dragOperation.source?.id)
+  }
+
   private step(direction: (typeof DIRECTIONS)[number], event: KeyboardEvent) {
     const { dragOperation, registry } = this.manager
     if (!this.at || dragOperation.status.idle) return
     const dates = [...registry.droppables]
       .map((d) => (d.data as Partial<Meal>).date)
       .filter((d) => d !== undefined)
-    const next = stepMeal(this.at, direction, [...new Set(dates)].sort())
-    if (!next) return
-    const { date, mealType } = next
-    const cell = registry.droppables.get(`${date}:${mealType}`)?.element
+    const meal = stepMeal(this.at, direction, [...new Set(dates)].sort())
+    if (!meal) return
+    const cell = registry.droppables.get(mealKey(meal))?.element
     if (!cell) return
-    this.at = next
+    // A step lands at the end of the meal.
+    this.at = { ...meal, index: this.cards(meal).length }
     cell.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     const { left, top, width, height } = cell.getBoundingClientRect()
     // Near the cell's start: a full meal runs past the strip's visible edge.

@@ -24,7 +24,7 @@ import {
 import { queryStatus } from '@/lib/data/query-status'
 import type { RecipeHit } from '@/lib/recipes/queries'
 import { SLOT_COLUMNS, mealPlanQuery, moveSlot, type Slot } from '@/lib/plan/queries'
-import { mealSlots, movedRows, type Place } from '@/lib/plan/move'
+import { atIndex, mealSlots, movedRows, type Place } from '@/lib/plan/move'
 import { MAX_SLOTS_PER_DAY, mealLabel, shiftWeek, weekOf, type MealType } from '@/lib/plan/week'
 
 const FRESH = Infinity
@@ -265,11 +265,11 @@ export function useMealPlan(kitchenId: string, start: string) {
       predicate: (m) => (m.state.variables as Move)[0].id === id,
     }) > 0
   // Places a slot at an index of a meal; the server ranks it against the meal as it stands then.
-  const shift = (m: typeof move, slot: Slot, { date, mealType, index }: Place) => {
+  const shift = (m: typeof move, slot: Slot, place: Place) => {
     // One move per slot at a time: a failed one's rollback would land over the later one.
     if (moving(slot.id)) return void toast.error(`${slot.recipes.name} is still moving. Try again.`)
-    const meal = mealSlots(weekRows(slot), { date, mealType })
-    if (meal.findIndex((s) => s.id === slot.id) === index) return
+    if (atIndex(weekRows(slot), slot, place)) return
+    const { date, mealType, index } = place
     m.mutate([slot, { ...slot, date, meal_type: mealType, position: index + 1 }])
   }
   const change = (m: typeof swap, from: Slot, to: Slot) => {

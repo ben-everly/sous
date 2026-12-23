@@ -2,23 +2,31 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import type * as React from 'react'
 import { renderToString } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Place } from '@/lib/plan/move'
 import type { Slot } from '@/lib/plan/queries'
 
 const mocks = vi.hoisted(() => ({
   plan: vi.fn(),
   search: '',
-  dragEnd: undefined as ((e: unknown) => void) | undefined,
+  dragEnd: undefined as ((e: unknown, manager?: unknown) => void) | undefined,
+  dragMove: undefined as ((e: unknown, manager: unknown) => void) | undefined,
   source: undefined as unknown,
+  manager: undefined as unknown,
+  pointed: vi.fn(),
 }))
 
 vi.mock('@dnd-kit/react', async (importActual) => {
   const actual = await importActual<typeof import('@dnd-kit/react')>()
   return {
     ...actual,
-    DragDropProvider: (props: React.ComponentProps<typeof actual.DragDropProvider>) => {
-      mocks.dragEnd = props.onDragEnd as typeof mocks.dragEnd
-      return <actual.DragDropProvider {...props} />
+    useDragDropMonitor: (handlers: {
+      onDragEnd: (e: unknown, manager?: unknown) => void
+      onDragMove: (e: unknown, manager: unknown) => void
+    }) => {
+      mocks.dragEnd = handlers.onDragEnd
+      mocks.dragMove = handlers.onDragMove
     },
+    useDragDropManager: () => mocks.manager ?? actual.useDragDropManager(),
     useDragOperation: () => {
       const operation = actual.useDragOperation()
       return mocks.source ? { ...operation, source: mocks.source } : operation
@@ -27,6 +35,7 @@ vi.mock('@dnd-kit/react', async (importActual) => {
 })
 vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(mocks.search) }))
 vi.mock('./use-meal-plan', () => ({ useMealPlan: mocks.plan }))
+vi.mock('./drop-spot', () => ({ pointerSpot: mocks.pointed }))
 vi.mock('@/components/kitchens/current-kitchen', () => ({ useCurrentKitchen: () => 'k1' }))
 vi.mock('./recipe-picker', async () => {
   const { PopoverContent } =
@@ -54,6 +63,7 @@ vi.mock('./recipe-picker', async () => {
 })
 
 import { MealPlanner } from './meal-planner'
+import { StepKeyboardSensor } from './step-keyboard-sensor'
 
 const plan = (over = {}) =>
   mocks.plan.mockImplementation((_: string, start: string) => ({
@@ -85,6 +95,7 @@ const slot = (i: number): Slot => ({
 beforeEach(() => {
   mocks.search = ''
   mocks.source = undefined
+  mocks.manager = undefined
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(new Date(2026, 9, 16, 12))
   plan()
@@ -427,38 +438,217 @@ describe('MealPlanner', () => {
   })
 
   describe('drag end', () => {
-    const drop = (date: string, mealType: string, move = vi.fn()) => {
+    const tart = { ...slot(2), meal_type: 'lunch' as const }
+    const pie = { ...slot(3), date: '2026-10-17', meal_type: 'lunch' as const }
+    const slots: Record<string, Slot[]> = {
+      '2026-10-16:dinner': [slot(1), slot(4)],
+      '2026-10-16:lunch': [tart],
+      '2026-10-17:lunch': [pie, { ...slot(1), id: 's5', date: '2026-10-17', meal_type: 'lunch' }],
+    }
+    const setup = () => {
+      const move = vi.fn()
       plan({
         move,
-        slotsFor: (d: string, m: string) =>
-          d === '2026-10-16' && m === 'dinner'
-            ? [slot(1)]
-            : d === '2026-10-17' && m === 'lunch'
-              ? [{ ...slot(1), id: 's2', date: d, meal_type: m }]
-              : [],
+        slotsFor: (d: string, m: string) => slots[`${d}:${m}`] ?? [],
       })
       render(<MealPlanner />)
-      mocks.dragEnd!({
-        canceled: false,
-        operation: { source: { data: { slot: slot(1) } }, target: { data: { date, mealType } } },
-      })
       return move
     }
+    const source = { id: 's1', data: { slot: slot(1) } }
+    const meal = (id: string) => {
+      const [date, mealType] = id.split(':')
+      return { id, data: { date, mealType } }
+    }
+    const card = (s: Slot, index: number) => ({
+      id: s.id,
+      group: `${s.date}:${s.meal_type}`,
+      index,
+      data: { slot: s },
+    })
+    // Moves the pointer to where the hit-test finds this spot.
+    const point = (spot: Place | null | undefined, src: object = source) => {
+      mocks.pointed.mockReturnValue(spot)
+      act(() =>
+        mocks.dragMove!({ operation: { source: src, position: { current: { x: 0, y: 0 } } } }, {}),
+      )
+    }
+    const drop = (target: object | null, activatorEvent?: Event) =>
+      act(() => mocks.dragEnd!({ canceled: false, operation: { source, target, activatorEvent } }))
+    // Cards in page order, a drag's ghost marked.
+    const names = () =>
+      [...document.querySelectorAll<HTMLElement>('li')].map(
+        (li) => li.querySelector('a')?.textContent ?? `ghost ${li.textContent}`,
+      )
 
-    it('moves to an open meal', () => {
-      expect(drop('2026-10-17', 'dinner')).toHaveBeenCalledWith(slot(1), {
-        date: '2026-10-17',
-        mealType: 'dinner',
-        index: 0,
+    it('moves to the spot under the pointer', () => {
+      const move = setup()
+      point({ date: '2026-10-16', mealType: 'lunch', index: 1 })
+      drop(null)
+      expect(move).toHaveBeenCalledWith(slot(1), {
+        id: 's1',
+        date: '2026-10-16',
+        mealType: 'lunch',
+        index: 1,
       })
     })
 
-    it('ignores a meal that already has the recipe', () => {
-      expect(drop('2026-10-17', 'lunch')).not.toHaveBeenCalled()
+    it('reorders within its meal', () => {
+      const move = setup()
+      point({ date: '2026-10-16', mealType: 'dinner', index: 1 })
+      drop(null)
+      expect(move).toHaveBeenCalledWith(slot(1), expect.objectContaining({ index: 1 }))
     })
 
-    it('ignores the source meal', () => {
-      expect(drop('2026-10-16', 'dinner')).not.toHaveBeenCalled()
+    it('shows a ghost at its drop spot while the card waits at the end of its own meal', () => {
+      setup()
+      expect(names()).toEqual(['Pie 2', 'Pie 1', 'Pie 4', 'Pie 3', 'Pie 1'])
+      point({ date: '2026-10-16', mealType: 'lunch', index: 0 })
+      expect(names()).toEqual(['ghost Pie 1', 'Pie 2', 'Pie 4', 'Pie 1', 'Pie 3', 'Pie 1'])
+    })
+
+    it('reorders the card itself within its own meal', () => {
+      setup()
+      point({ date: '2026-10-16', mealType: 'dinner', index: 1 })
+      expect(names()).toEqual(['Pie 2', 'Pie 4', 'Pie 1', 'Pie 3', 'Pie 1'])
+    })
+
+    it('keeps the spot while the pointer is between meals', () => {
+      const move = setup()
+      point({ date: '2026-10-16', mealType: 'lunch', index: 0 })
+      point(undefined)
+      expect(names()).toEqual(['ghost Pie 1', 'Pie 2', 'Pie 4', 'Pie 1', 'Pie 3', 'Pie 1'])
+      drop(null)
+      expect(move).toHaveBeenCalledWith(slot(1), expect.objectContaining({ mealType: 'lunch' }))
+    })
+
+    it.each([
+      ['a refused meal', { date: '2026-10-17', mealType: 'lunch' as const, index: 0 }],
+      ['no meal', null],
+    ])('draws the card at home over %s, and drops nothing there', (_, spot) => {
+      const move = setup()
+      const home = names()
+      point({ date: '2026-10-16', mealType: 'lunch', index: 0 })
+      expect(names()).not.toEqual(home)
+      point(spot)
+      expect(names()).toEqual(home)
+      drop(null)
+      expect(move).not.toHaveBeenCalled()
+    })
+
+    it('takes the spot under a still pointer again as the meals scroll under it', async () => {
+      mocks.source = source
+      mocks.manager = { dragOperation: { source, position: { current: { x: 3, y: 4 } } } }
+      setup()
+
+      fireEvent.scroll(document.body)
+
+      await waitFor(() =>
+        expect(mocks.pointed).toHaveBeenCalledWith(
+          { x: 3, y: 4 },
+          mocks.manager,
+          slot(1),
+          expect.anything(),
+          null,
+        ),
+      )
+    })
+
+    it('drops at the spot under the release, which can beat the last move', () => {
+      const move = setup()
+      point({ date: '2026-10-16', mealType: 'lunch', index: 0 })
+      mocks.pointed.mockReturnValue({ date: '2026-10-16', mealType: 'lunch', index: 1 })
+      const nativeEvent = new PointerEvent('pointerup', { clientX: 7, clientY: 8 })
+      act(() =>
+        mocks.dragEnd!({ canceled: false, nativeEvent, operation: { source, target: null } }, {}),
+      )
+      expect(mocks.pointed).toHaveBeenLastCalledWith(
+        { x: 7, y: 8 },
+        {},
+        slot(1),
+        expect.anything(),
+        expect.objectContaining({ index: 0 }),
+      )
+      expect(move).toHaveBeenCalledWith(slot(1), expect.objectContaining({ index: 1 }))
+    })
+
+    it('drops nothing where the card started', () => {
+      const move = setup()
+      point({ date: '2026-10-16', mealType: 'dinner', index: 0 })
+      drop(null)
+      expect(move).not.toHaveBeenCalled()
+    })
+
+    describe('by keyboard', () => {
+      const keydown = new KeyboardEvent('keydown')
+      const link = () => screen.getAllByRole('link', { name: 'Pie 1' })[0]
+      const step = (place: Place) => {
+        vi.spyOn(StepKeyboardSensor, 'placeOf').mockReturnValue(place)
+        act(() => mocks.dragMove!({ operation: { source, activatorEvent: keydown } }, {}))
+      }
+
+      it('drops at the place it was stepped to, whatever the target', () => {
+        const move = setup()
+        step({ date: '2026-10-16', mealType: 'lunch', index: 0 })
+        drop(meal('2026-10-17:dinner'), keydown)
+        expect(move).toHaveBeenCalledWith(slot(1), {
+          id: 's1',
+          date: '2026-10-16',
+          mealType: 'lunch',
+          index: 0,
+        })
+      })
+
+      it('reorders within its own meal', () => {
+        const move = setup()
+        step({ date: '2026-10-16', mealType: 'dinner', index: 1 })
+        expect(names()).toEqual(['Pie 2', 'Pie 4', 'Pie 1', 'Pie 3', 'Pie 1'])
+        drop(card(slot(4), 0), keydown)
+        expect(move).toHaveBeenCalledWith(slot(1), expect.objectContaining({ index: 1 }))
+      })
+
+      it('draws the card at home over a refused meal, and drops nothing there', () => {
+        const move = setup()
+        const home = names()
+        step({ date: '2026-10-16', mealType: 'lunch', index: 0 })
+        step({ date: '2026-10-17', mealType: 'lunch', index: 1 })
+        expect(names()).toEqual(home)
+        drop(card(pie, 0), keydown)
+        expect(move).not.toHaveBeenCalled()
+      })
+
+      it('keeps focus on the card it moves into another meal', () => {
+        setup()
+        link().focus()
+        step({ date: '2026-10-16', mealType: 'lunch', index: 0 })
+        expect(link()).toHaveFocus()
+      })
+
+      it('keeps focus on the card when cancelled after a step into another meal', () => {
+        setup()
+        step({ date: '2026-10-16', mealType: 'lunch', index: 0 })
+        link().focus()
+        act(() =>
+          mocks.dragEnd!({
+            canceled: true,
+            operation: { source, target: null, activatorEvent: keydown },
+          }),
+        )
+        expect(link()).toHaveFocus()
+      })
+
+      it('drops nothing before its first step', () => {
+        const move = setup()
+        drop(meal('2026-10-17:dinner'), keydown)
+        expect(move).not.toHaveBeenCalled()
+      })
+
+      it('drops nothing before its first step, after an earlier drop', () => {
+        const move = setup()
+        point({ date: '2026-10-16', mealType: 'lunch', index: 0 })
+        drop(null)
+        drop(meal('2026-10-17:dinner'), keydown)
+        expect(move).toHaveBeenCalledOnce()
+      })
     })
   })
 })

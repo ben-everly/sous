@@ -27,13 +27,31 @@ export function moveBlock(
   return null
 }
 
+// A drag dropped back into its own meal reorders it, so only the other blocks refuse a drag.
+export const dragBlock = (slot: Slot, date: string, mealType: MealType, week: Slot[]) => {
+  const block = moveBlock(slot, date, mealType, week)
+  return block === 'same-meal' ? null : block
+}
+
 export type Meal = { date: string; mealType: MealType }
+
+export const mealKey = ({ date, mealType }: Meal) => `${date}:${mealType}`
+
+export const sameMeal = (a: Meal | null | undefined, b: Meal) =>
+  a?.date === b.date && a.mealType === b.mealType
 
 /** index counts within the target meal, excluding the moving slot. */
 export type Place = Meal & { index: number }
 
 export const mealSlots = (week: Slot[], { date, mealType }: Meal, except?: string) =>
   week.filter((s) => s.id !== except && s.date === date && s.meal_type === mealType)
+
+export const atIndex = (week: Slot[], slot: Slot, place: Place) =>
+  mealSlots(week, place).findIndex((s) => s.id === slot.id) === place.index
+
+// A drop moves its card unless the meal refuses it or it's back at its own index.
+export const dropMoves = (slot: Slot, place: Place, week: Slot[]) =>
+  !dragBlock(slot, place.date, place.mealType, week) && !atIndex(week, slot, place)
 
 // Days run down the page and meals across each day, so up/down keep the meal and change the day.
 export function stepMeal(
