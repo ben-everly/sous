@@ -22,7 +22,7 @@ select 'zz-mps-lim-' || lpad(i::text, 2, '0'), 'Zzmps Lim ' || i,
   '[{"name": null, "items": ["x"]}]'::jsonb, '[{"name": null, "steps": ["x"]}]'::jsonb
 from generate_series(1, 34) i;
 
-select plan(45);
+select plan(48);
 
 select ok(
   (select relrowsecurity from pg_class where oid = 'public.meal_plan_slots'::regclass),
@@ -99,11 +99,22 @@ select throws_ok(
   null,
   'Alice cannot update kitchen_id'
 );
-select throws_ok(
+select lives_ok(
   $$update public.meal_plan_slots set recipe_id = 'dddddddd-dddd-dddd-dddd-dddddddddddd' where date = current_date + 5$$,
-  '42501',
+  'Alice can swap the recipe of her slot'
+);
+select throws_ok(
+  $$update public.meal_plan_slots set recipe_id = 'cccccccc-cccc-cccc-cccc-cccccccccccc'
+    where date = current_date + 1 and recipe_id = 'dddddddd-dddd-dddd-dddd-dddddddddddd'$$,
+  '23505',
   null,
-  'Alice cannot update recipe_id'
+  'Swapping to a recipe already in the meal fails'
+);
+select throws_ok(
+  $$update public.meal_plan_slots set recipe_id = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee' where date = current_date + 5$$,
+  '23503',
+  null,
+  'Swapping to a nonexistent recipe fails'
 );
 select throws_ok(
   $$update public.meal_plan_slots set date = current_date + 1, meal_type = 'dinner' where date = current_date + 5$$,
@@ -121,6 +132,8 @@ select set_config(
 select is((select count(*) from public.meal_plan_slots), 0::bigint, 'Bob sees none of Alice''s slots');
 with u as (update public.meal_plan_slots set meal_type = 'lunch' returning 1)
 select is((select count(*) from u), 0::bigint, 'Bob updating Alice''s slots affects zero rows');
+with u as (update public.meal_plan_slots set recipe_id = 'dddddddd-dddd-dddd-dddd-dddddddddddd' returning 1)
+select is((select count(*) from u), 0::bigint, 'Bob swapping the recipe of Alice''s slots affects zero rows');
 select throws_ok(
   $$insert into public.meal_plan_slots (kitchen_id, date, meal_type, recipe_id)
     values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', current_date + 3, 'lunch', 'cccccccc-cccc-cccc-cccc-cccccccccccc')$$,

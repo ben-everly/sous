@@ -440,34 +440,34 @@ describe('useMealPlan', () => {
     await waitFor(() => expect(gets()).toBe(before + 1))
   })
 
-  describe('move', () => {
-    const MON = '2026-10-12'
-    const WED = '2026-10-14'
-    const moved = (s: Slot, date = WED, meal_type: MealType = 'lunch') => ({
-      ...s,
-      date,
-      meal_type,
-    })
-    const serve =
-      (...rows: Slot[]) =>
-      (_: unknown, url: URL) => {
-        const row = rows.find((r) => url.searchParams.get('id') === `eq.${r.id}`)
-        return row
-          ? { data: row, error: null }
-          : { data: null, error: { code: 'PGRST116', message: '0 rows' } }
-      }
-    const holdPatches = () => {
-      const gates: Array<() => void> = []
-      mockSupabase.requestSpy.mockImplementation((m) =>
-        m === 'PATCH' ? new Promise<void>((r) => gates.push(r)) : undefined,
-      )
-      return gates
+  const MON = '2026-10-12'
+  const WED = '2026-10-14'
+  const moved = (s: Slot, date = WED, meal_type: MealType = 'lunch') => ({
+    ...s,
+    date,
+    meal_type,
+  })
+  const serve =
+    (...rows: Slot[]) =>
+    (_: unknown, url: URL) => {
+      const row = rows.find((r) => url.searchParams.get('id') === `eq.${r.id}`)
+      return row
+        ? { data: row, error: null }
+        : { data: null, error: { code: 'PGRST116', message: '0 rows' } }
     }
-    const holdReads = () =>
-      mockSupabase.requestSpy.mockImplementation((m) =>
-        m === 'GET' ? new Promise<void>(() => {}) : undefined,
-      )
+  const holdPatches = () => {
+    const gates: Array<() => void> = []
+    mockSupabase.requestSpy.mockImplementation((m) =>
+      m === 'PATCH' ? new Promise<void>((r) => gates.push(r)) : undefined,
+    )
+    return gates
+  }
+  const holdReads = () =>
+    mockSupabase.requestSpy.mockImplementation((m) =>
+      m === 'GET' ? new Promise<void>(() => {}) : undefined,
+    )
 
+  describe('move', () => {
     it('shows the slot in the target meal before the PATCH resolves', async () => {
       const a = slot(MON, 'dinner')
       mockSupabase.results.select = { data: [a], error: null }
@@ -520,7 +520,7 @@ describe('useMealPlan', () => {
       expect(gates).toHaveLength(1)
     })
 
-    it('PATCHes only date and meal_type of that slot', async () => {
+    it('PATCHes only the changed columns of that slot', async () => {
       const a = slot(MON, 'dinner')
       mockSupabase.results.select = { data: [a], error: null }
       const { result } = await render()
@@ -533,6 +533,19 @@ describe('useMealPlan', () => {
       const [body, url] = update.mock.calls[0]
       expect(body).toEqual({ date: WED, meal_type: 'lunch' })
       expect(url.searchParams.get('id')).toBe(`eq.${a.id}`)
+    })
+
+    it('a move within its day leaves the date out of the PATCH', async () => {
+      const a = slot(MON, 'dinner')
+      mockSupabase.results.select = { data: [a], error: null }
+      const { result } = await render()
+      const update = vi.fn(serve(moved(a, MON)))
+      mockSupabase.results.update = update
+
+      act(() => result.current.move(a, MON, 'lunch'))
+
+      await waitFor(() => expect(update).toHaveBeenCalledOnce())
+      expect(update.mock.calls[0][0]).toEqual({ meal_type: 'lunch' })
     })
 
     it('offers an undo that moves it back without a toast of its own', async () => {
@@ -548,7 +561,7 @@ describe('useMealPlan', () => {
       await waitFor(() => expect(mockToast).toHaveBeenCalled())
       const [message, opts] = mockToast.mock.calls[0]
       expect(message).toBe(`Moved "${a.recipes.name}" to Wednesday lunch`)
-      expect(opts).toMatchObject({ id: `move-${a.id}`, duration: 8000 })
+      expect(opts).toMatchObject({ id: `slot-${a.id}`, duration: 8000 })
       update.mockImplementation(serve(a))
       mockSupabase.results.select = { data: [a], error: null }
       act(() => opts.action.onClick())
@@ -560,14 +573,14 @@ describe('useMealPlan', () => {
       expect(mockToast).toHaveBeenCalledOnce()
     })
 
-    it("removing a slot dismisses its move's undo", async () => {
+    it("removing a slot dismisses its toast's undo", async () => {
       const a = slot(MON, 'dinner')
       mockSupabase.results.select = { data: [a], error: null }
       const { result } = await render()
 
       act(() => result.current.remove(a))
 
-      await waitFor(() => expect(mockToast.dismiss).toHaveBeenCalledWith(`move-${a.id}`))
+      await waitFor(() => expect(mockToast.dismiss).toHaveBeenCalledWith(`slot-${a.id}`))
     })
 
     it("a failed remove keeps its move's undo", async () => {
@@ -681,6 +694,177 @@ describe('useMealPlan', () => {
       await waitFor(() => expect(gets()).toBe(before + 1))
       await act(() => new Promise((r) => setTimeout(r, 20)))
       expect(gets()).toBe(before + 1)
+    })
+  })
+
+  describe('swap', () => {
+    const hit = { id: 'rn', slug: 'new', name: 'New' }
+    const swapped = (s: Slot): Slot => ({
+      ...s,
+      recipe_id: hit.id,
+      recipes: hit,
+    })
+    const setup = async (others = 0) => {
+      const a = slot(MON, 'dinner')
+      const rest = Array.from({ length: others }, () => slot(MON, 'dinner'))
+      mockSupabase.results.select = { data: [a, ...rest], error: null }
+      return { a, rest, ...(await render()) }
+    }
+
+    it('shows the new recipe in place before the PATCH resolves', async () => {
+      const {
+        a,
+        rest: [b],
+        result,
+      } = await setup(1)
+      mockSupabase.results.update = serve(swapped(a))
+      const gates = holdPatches()
+
+      act(() => result.current.swap(a, hit))
+
+      await waitFor(() => expect(gates).toHaveLength(1))
+      await waitFor(() => expect(result.current.slotsFor(MON, 'dinner')).toEqual([swapped(a), b]))
+    })
+
+    it('PATCHes only the recipe', async () => {
+      const { a, result } = await setup()
+      const update = vi.fn(serve(swapped(a)))
+      mockSupabase.results.update = update
+
+      act(() => result.current.swap(a, hit))
+
+      await waitFor(() => expect(update).toHaveBeenCalledOnce())
+      expect(update.mock.calls[0][0]).toEqual({ recipe_id: hit.id })
+      expect(update.mock.calls[0][1].searchParams.get('id')).toBe(`eq.${a.id}`)
+    })
+
+    it('offers an undo that restores the recipe without a toast of its own', async () => {
+      const { a, result, queryClient } = await setup()
+      const update = vi.fn(serve(swapped(a)))
+      mockSupabase.results.update = update
+      mockSupabase.results.select = { data: [swapped(a)], error: null }
+
+      act(() => result.current.swap(a, hit))
+
+      await waitFor(() => expect(mockToast).toHaveBeenCalled())
+      const [message, opts] = mockToast.mock.calls[0]
+      expect(message).toBe('Swapped "Recipe 1" for "New" in Monday dinner')
+      expect(opts).toMatchObject({ id: `slot-${a.id}`, duration: 8000 })
+      update.mockImplementation(serve(a))
+      mockSupabase.results.select = { data: [a], error: null }
+      act(() => opts.action.onClick())
+      await waitFor(() => expect(result.current.slotsFor(MON, 'dinner')).toEqual([a]))
+      expect(update.mock.calls[1][0]).toEqual({ recipe_id: a.recipe_id })
+      await waitFor(() => expect(queryClient.isMutating()).toBe(0))
+      expect(mockToast).toHaveBeenCalledOnce()
+    })
+
+    it("a swap after a move replaces the move's toast", async () => {
+      const { a, result, queryClient } = await setup()
+      const there = moved(a, WED, 'dinner')
+      mockSupabase.results.update = serve(there)
+      act(() => result.current.move(a, WED, 'dinner'))
+      await waitFor(() => expect(mockToast).toHaveBeenCalledTimes(1))
+      await waitFor(() => expect(queryClient.isMutating()).toBe(0))
+      mockSupabase.results.update = serve(swapped(there))
+
+      act(() => result.current.swap(there, hit))
+
+      await waitFor(() => expect(mockToast).toHaveBeenCalledTimes(2))
+      expect(mockToast.mock.calls.map(([, o]) => o.id)).toEqual([`slot-${a.id}`, `slot-${a.id}`])
+    })
+
+    it.each([
+      ['23505', 'That recipe is already in that meal. Recipe 1 is back in Monday dinner.'],
+      ['23514', "Couldn't swap Recipe 1. It's back in Monday dinner."],
+    ])('a swap rejected with %s toasts %j and puts the recipe back', async (code, message) => {
+      const {
+        a,
+        rest: [b],
+        result,
+      } = await setup(1)
+      mockSupabase.results.update = { data: null, error: { code, message: 'rejected' } }
+      holdReads()
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+      act(() => result.current.swap(a, hit))
+
+      await waitFor(() => expect(mockToast.error).toHaveBeenCalledWith(message))
+      await waitFor(() => expect(result.current.slotsFor(MON, 'dinner')).toEqual([a, b]))
+      expect(mockToast).not.toHaveBeenCalled()
+      if (code === '23505') expect(spy).not.toHaveBeenCalled()
+      spy.mockRestore()
+    })
+
+    it('a zero-row swap toasts nothing', async () => {
+      const { a, result, queryClient } = await setup()
+      mockSupabase.results.update = serve()
+      mockSupabase.results.select = { data: [], error: null }
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+      act(() => result.current.swap(a, hit))
+
+      await waitFor(() => expect(queryClient.isMutating()).toBe(0))
+      expect(mockToast.error).not.toHaveBeenCalled()
+      expect(mockToast).not.toHaveBeenCalled()
+      spy.mockRestore()
+    })
+
+    it('a forward 23503 toasts the generic copy and is reported', async () => {
+      const { a, result } = await setup()
+      mockSupabase.results.update = { data: null, error: { code: '23503', message: 'fk' } }
+      holdReads()
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+      act(() => result.current.swap(a, hit))
+
+      await waitFor(() =>
+        expect(mockToast.error).toHaveBeenCalledWith(
+          "Couldn't swap Recipe 1. It's back in Monday dinner.",
+        ),
+      )
+      expect(spy).toHaveBeenCalled()
+      spy.mockRestore()
+    })
+
+    it('an Undo 23503 toasts the deleted-recipe copy without reporting', async () => {
+      const { a, result, queryClient } = await setup()
+      mockSupabase.results.update = serve(swapped(a))
+      mockSupabase.results.select = { data: [swapped(a)], error: null }
+      act(() => result.current.swap(a, hit))
+      await waitFor(() => expect(mockToast).toHaveBeenCalled())
+      await waitFor(() => expect(queryClient.isMutating()).toBe(0))
+      const [, opts] = mockToast.mock.calls[0]
+      mockSupabase.results.update = { data: null, error: { code: '23503', message: 'fk' } }
+      holdReads()
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+      act(() => opts.action.onClick())
+
+      await waitFor(() =>
+        expect(mockToast.error).toHaveBeenCalledWith(
+          '"Recipe 1" no longer exists, so it can\'t be restored. New stays in Monday dinner.',
+        ),
+      )
+      await waitFor(() => expect(result.current.slotsFor(MON, 'dinner')).toEqual([swapped(a)]))
+      expect(spy).not.toHaveBeenCalled()
+      spy.mockRestore()
+    })
+
+    it("refuses a swap while the slot's move is pending", async () => {
+      const { a, result } = await setup()
+      const update = vi.fn(serve(a))
+      mockSupabase.results.update = update
+      const gates = holdPatches()
+      act(() => result.current.move(a, WED, 'lunch'))
+      await waitFor(() => expect(gates).toHaveLength(1))
+
+      act(() => result.current.swap(a, hit))
+
+      expect(mockToast.error).toHaveBeenCalledWith('Recipe 1 is still moving. Try again.')
+      gates.forEach((open) => open())
+      await waitFor(() => expect(result.current.moving(a.id)).toBe(false))
+      expect(update).toHaveBeenCalledOnce()
     })
   })
 })

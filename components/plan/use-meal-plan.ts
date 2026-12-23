@@ -11,13 +11,22 @@ import {
 import { useIsMutating, useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { createClient } from '@/lib/supabase/client'
-import { DAY_LIMIT, codeOf, NO_ROW, SLOT_LIMIT, UNIQUE_VIOLATION } from '@/lib/data/db-errors'
+import {
+  DAY_LIMIT,
+  FK_VIOLATION,
+  codeOf,
+  NO_ROW,
+  SLOT_LIMIT,
+  UNIQUE_VIOLATION,
+} from '@/lib/data/db-errors'
 import { queryStatus } from '@/lib/data/query-status'
+import type { RecipeHit } from '@/lib/recipes/queries'
 import { SLOT_COLUMNS, mealPlanQuery, type Slot } from '@/lib/plan/queries'
 import { MAX_SLOTS_PER_DAY, mealLabel, shiftWeek, type MealType } from '@/lib/plan/week'
 
 const FRESH = Infinity
-const MOVE = ['move-slot']
+const CHANGE = ['change-slot']
+const CHANGEABLE = ['date', 'meal_type', 'recipe_id'] as const
 
 export function useMealPlan(kitchenId: string, start: string) {
   const [supabase] = useState(createClient)
@@ -68,8 +77,8 @@ export function useMealPlan(kitchenId: string, start: string) {
     meta: { syncs: 'meal_plan_slots' },
     onError,
     onSuccess: (slot: Slot | null, { id }) => {
-      // Its move's Undo would otherwise bring the slot back until the settle refetch.
-      toast.dismiss(`move-${id}`)
+      // Its move's or swap's Undo would otherwise bring the slot back until the settle refetch.
+      toast.dismiss(`slot-${id}`)
       // A 0-row delete (already gone, or its kitchen trashed) resolves null: nothing to undo.
       if (slot)
         toast(`Removed "${slot.recipes.name}" from ${mealLabel(slot.date, slot.meal_type)}`, {
@@ -100,57 +109,80 @@ export function useMealPlan(kitchenId: string, start: string) {
     schema: 'public',
   })
   // Both rows, so sync covers the reads the card leaves and the ones it lands in.
-  type Move = [from: Slot, to: Slot]
+  type Change = [from: Slot, to: Slot]
+  const swapped = (from: Slot, to: Slot) => from.recipe_id !== to.recipe_id
   const write = {
-    mutationKey: MOVE,
+    mutationKey: CHANGE,
     meta: {
       syncs: 'meal_plan_slots' as const,
       handled: [NO_ROW, DAY_LIMIT, UNIQUE_VIOLATION] as const,
     },
-    mutationFn: async ([, to]: Move) => {
+    mutationFn: async ([from, to]: Change) => {
+      // Only the changed columns: resending the rest from this cache could revert another
+      // client's move or swap of the same slot.
+      const patch = Object.fromEntries(
+        CHANGEABLE.filter((k) => from[k] !== to[k]).map((k) => [k, to[k]]),
+      ) as Partial<Pick<Slot, (typeof CHANGEABLE)[number]>>
       const { error } = await supabase
         .from('meal_plan_slots')
-        .update({ date: to.date, meal_type: to.meal_type })
+        .update(patch)
         .eq('id', to.id)
         .select('id')
         .single()
       if (error) throw error
     },
-    onMutate: ([, to]: Move) => upsertItem(to),
-    onError: async (e: unknown, [from]: Move) => {
-      // A 0-row move (removed, or its kitchen trashed) is a no-op: the settle refetch drops the row.
+    onMutate: ([, to]: Change) => upsertItem(to),
+    onError: async (e: unknown, [from, to]: Change) => {
+      // A 0-row change (removed, or its kitchen trashed) is a no-op: the settle refetch drops the row.
       if (codeOf(e) === NO_ROW) return
       await upsertItem(from)
       const [name, meal, why] = [from.recipes.name, mealLabel(from.date, from.meal_type), reason(e)]
-      // Says where the card went, since the drop announcement already placed it in the target.
+      const verb = swapped(from, to) ? 'swap' : 'move'
       toast.error(
-        why ? `${why} ${name} is back in ${meal}.` : `Couldn't move ${name}. It's back in ${meal}.`,
+        why
+          ? `${why} ${name} is back in ${meal}.`
+          : `Couldn't ${verb} ${name}. It's back in ${meal}.`,
       )
     },
   }
-  const undo = useMutation(write)
-  const move = useMutation({
+  const undo = useMutation({
     ...write,
-    onSuccess: (_data: void, [from, to]: Move) =>
-      void toast(`Moved "${to.recipes.name}" to ${mealLabel(to.date, to.meal_type)}`, {
-        id: `move-${to.id}`,
-        duration: 8000,
-        action: { label: 'Undo', onClick: () => shift(undo, to, from.date, from.meal_type) },
-      }),
+    meta: { ...write.meta, handled: [...write.meta.handled, FK_VIOLATION] },
+    onError: async (e: unknown, [from, to]: Change) => {
+      if (codeOf(e) !== FK_VIOLATION) return write.onError(e, [from, to])
+      await upsertItem(from)
+      toast.error(
+        `"${to.recipes.name}" no longer exists, so it can't be restored. ${from.recipes.name} stays in ${mealLabel(from.date, from.meal_type)}.`,
+      )
+    },
+  })
+  const edit = useMutation({
+    ...write,
+    onSuccess: (_data: void, [from, to]: Change) =>
+      void toast(
+        swapped(from, to)
+          ? `Swapped "${from.recipes.name}" for "${to.recipes.name}" in ${mealLabel(to.date, to.meal_type)}`
+          : `Moved "${to.recipes.name}" to ${mealLabel(to.date, to.meal_type)}`,
+        {
+          id: `slot-${to.id}`,
+          duration: 8000,
+          action: { label: 'Undo', onClick: () => change(undo, to, from) },
+        },
+      ),
   })
   const moving = (id: string) =>
     queryClient.isMutating({
-      mutationKey: MOVE,
-      predicate: (m) => (m.state.variables as Move)[0].id === id,
+      mutationKey: CHANGE,
+      predicate: (m) => (m.state.variables as Change)[0].id === id,
     }) > 0
-  const shift = (m: typeof move, from: Slot, date: string, mealType: MealType) => {
-    // One move per slot at a time: a failed one's rollback would land over the later one.
+  const change = (m: typeof edit, from: Slot, to: Slot) => {
+    // One change per slot at a time: a failed one's rollback would land over the later one.
     if (moving(from.id)) return void toast.error(`${from.recipes.name} is still moving. Try again.`)
-    m.mutate([from, { ...from, date, meal_type: mealType }])
+    m.mutate([from, to])
   }
-  // Re-renders when a move settles; `moving` reads the cache itself, since mutate() marks the
-  // move pending before this count catches up.
-  useIsMutating({ mutationKey: MOVE })
+  // Re-renders when a change settles; `moving` reads the cache itself, since mutate() marks the
+  // change pending before this count catches up.
+  useIsMutating({ mutationKey: CHANGE })
 
   return {
     status: queryStatus(query),
@@ -163,7 +195,14 @@ export function useMealPlan(kitchenId: string, start: string) {
       (query.data ?? []).filter((s) => s.date === date).length >= MAX_SLOTS_PER_DAY,
     add,
     remove: (slot: Slot) => del.mutate(slot),
-    move: (slot: Slot, date: string, mealType: MealType) => shift(move, slot, date, mealType),
+    move: (slot: Slot, date: string, mealType: MealType) =>
+      change(edit, slot, { ...slot, date, meal_type: mealType }),
+    swap: (slot: Slot, recipe: RecipeHit) =>
+      change(edit, slot, {
+        ...slot,
+        recipe_id: recipe.id,
+        recipes: { id: recipe.id, slug: recipe.slug, name: recipe.name },
+      }),
     moving,
   }
 }

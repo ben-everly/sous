@@ -12,12 +12,42 @@ vi.mock('./recipe-picker', () => ({
   }: {
     disabled?: boolean
     label: string
-    onPick: (recipeId: string) => void
+    onPick: (recipe: { id: string; slug: string; name: string }) => void
     children?: React.ReactNode
   }) => (
-    <button disabled={disabled} aria-label={label} onClick={() => onPick('r9')}>
+    <button
+      disabled={disabled}
+      aria-label={label}
+      onClick={() => onPick({ id: 'r9', slug: 'pie', name: 'Pie' })}
+    >
       {children}
     </button>
+  ),
+}))
+
+vi.mock('./swap-picker', () => ({
+  SwapPicker: ({
+    open,
+    planned,
+    onPick,
+    children,
+  }: {
+    open: boolean
+    planned: string[]
+    onPick: (recipe: { id: string; slug: string; name: string }) => void
+    children: React.ReactNode
+  }) => (
+    <>
+      {children}
+      {open && (
+        <button
+          data-planned={planned.join()}
+          onClick={() => onPick({ id: 'r9', slug: 'pie', name: 'Pie' })}
+        >
+          Swap picker
+        </button>
+      )}
+    </>
   ),
 }))
 
@@ -46,21 +76,23 @@ const slot = (i: number): Slot => ({
   recipes: { id: `r${i}`, slug: `pie-${i}`, name: `Pie ${i}` },
 })
 
+const props = (slots: Slot[] = [], over = {}) => ({
+  date: '2026-10-18',
+  mealType: 'dinner' as const,
+  slots,
+  week: slots,
+  onAdd: vi.fn(),
+  full: false,
+  onRemove: vi.fn(),
+  onMove: vi.fn(),
+  onSwap: vi.fn(),
+  moving: () => false,
+  ...over,
+})
 const setup = (slots: Slot[] = [], over = {}) => {
-  const props = {
-    date: '2026-10-18',
-    mealType: 'dinner' as const,
-    slots,
-    week: slots,
-    onAdd: vi.fn(),
-    full: false,
-    onRemove: vi.fn(),
-    onMove: vi.fn(),
-    moving: () => false,
-    ...over,
-  }
-  render(<MealCell {...props} />)
-  return props
+  const p = props(slots, over)
+  render(<MealCell {...p} />)
+  return p
 }
 
 afterEach(() => {
@@ -163,20 +195,11 @@ describe('MealCell', () => {
   })
 
   it('keeps focus on add when the first recipe lands', () => {
-    const props = {
-      date: '2026-10-18',
-      mealType: 'dinner' as const,
-      week: [],
-      onAdd: vi.fn(),
-      full: false,
-      onRemove: vi.fn(),
-      onMove: vi.fn(),
-      moving: () => false,
-    }
-    const { rerender } = render(<MealCell {...props} slots={[]} />)
+    const p = props()
+    const { rerender } = render(<MealCell {...p} />)
     const add = screen.getByRole('button', { name: 'Add recipe to Sunday dinner' })
     add.focus()
-    rerender(<MealCell {...props} slots={[slot(1)]} />)
+    rerender(<MealCell {...p} slots={[slot(1)]} />)
     expect(document.activeElement).toBe(add)
   })
 
@@ -222,6 +245,36 @@ describe('MealCell', () => {
       'aria-disabled',
       'true',
     )
+  })
+
+  it('lists Swap for… between Move to… and Remove', () => {
+    setup([slot(1)])
+    menu()
+    expect(screen.getAllByRole('menuitem').map((i) => i.textContent)).toEqual([
+      'Move to…',
+      'Swap for…',
+      'Remove',
+    ])
+  })
+
+  it("can't swap a recipe while its change is pending", () => {
+    setup([slot(1)], { moving: (id: string) => id === 's1' })
+    menu()
+    expect(screen.getByRole('menuitem', { name: 'Swap for…' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+  })
+
+  it('opens the swap picker on a full day, where add is gone, and swaps the picked hit', async () => {
+    const p = setup([slot(1), slot(2)], { full: true })
+    expect(screen.queryByRole('button', { name: /add/i })).toBeNull()
+    menu()
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Swap for…' }))
+    const picker = await screen.findByRole('button', { name: 'Swap picker' })
+    expect(picker).toHaveAttribute('data-planned', 'r1,r2')
+    fireEvent.click(picker)
+    expect(p.onSwap).toHaveBeenCalledWith(slot(1), { id: 'r9', slug: 'pie', name: 'Pie' })
   })
 
   it('keeps add enabled when the day has room', () => {

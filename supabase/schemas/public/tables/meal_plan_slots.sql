@@ -23,8 +23,8 @@ CREATE TRIGGER meal_plan_slots_enforce_kitchen_limits
   FOR EACH ROW
   EXECUTE FUNCTION internal.meal_plan_slots_enforce_kitchen_limits();
 
--- Separate from the insert trigger, which can't reference old. Clients resend an unchanged date
--- when only the meal changes, so the WHEN skips the lock and count for those.
+-- Separate from the insert trigger, which can't reference old. UPDATE OF date fires even when date
+-- is set to its current value, so the WHEN skips the lock and count then.
 CREATE TRIGGER meal_plan_slots_enforce_kitchen_limits_on_move
   AFTER UPDATE OF date ON public.meal_plan_slots
   FOR EACH ROW
@@ -66,4 +66,4 @@ REVOKE ALL ON TABLE "public"."meal_plan_slots" FROM "authenticated";
 
 GRANT DELETE, INSERT, SELECT ON TABLE "public"."meal_plan_slots" TO "authenticated";
 
-GRANT UPDATE (date, meal_type) ON TABLE "public"."meal_plan_slots" TO "authenticated";
+GRANT UPDATE (date, meal_type, recipe_id) ON TABLE "public"."meal_plan_slots" TO "authenticated";

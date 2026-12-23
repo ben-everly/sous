@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures'
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 test.use({ isolatedUser: true, locale: 'en-US' })
 
@@ -368,13 +368,17 @@ test('plan: Tab cancels a keyboard drag instead of dropping the card', async ({ 
   ).toHaveCount(1)
 })
 
+const addRecipe = async (page: Page, meal: string, query: string, name: string) => {
+  await page.getByRole('button', { name: `Add recipe to ${meal}` }).click()
+  await page.getByPlaceholder('Search recipes...').fill(query)
+  await page.getByRole('option', { name, exact: true }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+}
+
 const addAmbrosia = async (page: Page, meal: string) => {
   await page.clock.setFixedTime(new Date(2026, 10, 30, 12))
   await page.goto('/plan')
-  await page.getByRole('button', { name: `Add recipe to ${meal}` }).click()
-  await page.getByPlaceholder('Search recipes...').fill('ambros')
-  await page.getByRole('option', { name: 'Ambrosia', exact: true }).click()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await addRecipe(page, meal, 'ambros', 'Ambrosia')
   return page.getByRole('button', { name: `Options for Ambrosia in ${meal}`, exact: true })
 }
 
@@ -382,10 +386,7 @@ test('plan: removing through the card menu shows Undo and focuses the remaining 
   page,
 }) => {
   const options = await addAmbrosia(page, 'Monday lunch')
-  await page.getByRole('button', { name: 'Add recipe to Monday lunch' }).click()
-  await page.getByPlaceholder('Search recipes...').fill('angel food cake')
-  await page.getByRole('option', { name: 'Angel Food Cake', exact: true }).click()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await addRecipe(page, 'Monday lunch', 'angel food cake', 'Angel Food Cake')
 
   await options.click()
   await page.getByRole('menuitem', { name: 'Remove' }).click()
@@ -466,4 +467,98 @@ test('plan: Escape closes the move panel back to the card menu', async ({ page }
 
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(options).toBeFocused()
+})
+
+const openSwap = async (page: Page, options: Locator, { keyboard = false } = {}) => {
+  const item = page.getByRole('menuitem', { name: 'Swap for…' })
+  if (keyboard) {
+    await options.focus()
+    await page.keyboard.press('Enter')
+    await item.focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByPlaceholder('Search recipes...')).toBeFocused()
+  } else {
+    await options.click()
+    await item.click()
+  }
+}
+
+test('plan: swap a recipe through its menu with the mouse, persist across reload, undo', async ({
+  page,
+}) => {
+  const options = await addAmbrosia(page, 'Monday lunch')
+  await openSwap(page, options)
+  await page.getByPlaceholder('Search recipes...').fill('angel food cake')
+  await page.getByRole('option', { name: 'Angel Food Cake', exact: true }).click()
+
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(
+    page.getByRole('button', { name: 'Options for Angel Food Cake in Monday lunch', exact: true }),
+  ).toHaveCount(1)
+  await expect(page.getByRole('link', { name: 'Ambrosia', exact: true })).toHaveCount(0)
+  await expect(
+    page.getByText('Swapped "Ambrosia" for "Angel Food Cake" in Monday lunch'),
+  ).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByRole('link', { name: 'Angel Food Cake', exact: true })).toHaveCount(1)
+  await expect(page.getByRole('link', { name: 'Ambrosia', exact: true })).toHaveCount(0)
+
+  await openSwap(
+    page,
+    page.getByRole('button', { name: 'Options for Angel Food Cake in Monday lunch' }),
+  )
+  await page.getByPlaceholder('Search recipes...').fill('ambros')
+  await page.getByRole('option', { name: 'Ambrosia', exact: true }).click()
+  await expect(
+    page.getByText('Swapped "Angel Food Cake" for "Ambrosia" in Monday lunch'),
+  ).toBeVisible()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(page.getByRole('link', { name: 'Angel Food Cake', exact: true })).toHaveCount(1)
+  await expect(page.getByRole('link', { name: 'Ambrosia', exact: true })).toHaveCount(0)
+})
+
+test('plan: a keyboard swap focuses the swapped card', async ({ page }) => {
+  const options = await addAmbrosia(page, 'Monday lunch')
+  await openSwap(page, options, { keyboard: true })
+  await page.keyboard.type('angel food cake')
+  await page.getByRole('option', { name: 'Angel Food Cake', exact: true }).waitFor()
+  await page.keyboard.press('Enter')
+
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('link', { name: 'Angel Food Cake', exact: true })).toBeFocused()
+})
+
+test('plan: Escape closes the swap picker back to the card menu button', async ({ page }) => {
+  const options = await addAmbrosia(page, 'Monday lunch')
+  await openSwap(page, options, { keyboard: true })
+  await page.keyboard.press('Escape')
+
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(options).toBeFocused()
+})
+
+test("plan: the swap picker shows the meal's other recipe as Added", async ({ page }) => {
+  const options = await addAmbrosia(page, 'Monday lunch')
+  await addRecipe(page, 'Monday lunch', 'angel food cake', 'Angel Food Cake')
+
+  await openSwap(page, options)
+  await page.getByPlaceholder('Search recipes...').fill('angel food cake')
+  await expect(
+    page.getByRole('option', { name: 'Angel Food Cake Added', exact: true }),
+  ).toBeVisible()
+})
+
+test('plan: the swap picker stays open when the mouse moves over the closing menu', async ({
+  page,
+}) => {
+  const options = await addAmbrosia(page, 'Monday lunch')
+  await options.click()
+  const item = page.getByRole('menuitem', { name: 'Swap for…' })
+  const box = (await item.boundingBox())!
+  await item.click()
+  await page.mouse.move(box.x + box.width / 2 + 3, box.y + box.height / 2 + 1)
+  await page.mouse.move(box.x + box.width / 2 + 6, box.y + box.height / 2 + 2)
+  await expect(page.getByRole('menu')).toHaveCount(0)
+  await expect(page.getByPlaceholder('Search recipes...')).toBeVisible()
 })
