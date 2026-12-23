@@ -63,8 +63,8 @@ export const BADGE =
 
 export const FACE = 'ring-foreground/10 relative block size-full rounded-lg ring-1 ring-inset'
 
-// The planner draws each drag's drop spot itself (see useDropSpot). dnd-kit's own sorting would
-// move the cards' elements on top of it.
+// The planner draws each drag's drop spot itself (see useDropSpot) and slides cards into it (see
+// useFlip). dnd-kit's own slide on an index change would run on top, from shapes it measured last.
 const NO_PLUGINS: never[] = []
 
 function Card({
@@ -93,7 +93,8 @@ function Card({
   const [swapping, setSwapping] = useState(false)
   const li = useRef<HTMLLIElement>(null)
   const picked = useRef(false)
-  // The link is the handle, so pressing the menu button never starts a drag.
+  // The <li> slides aside as cards make room, unclipped by its own overflow; the link is the handle,
+  // so pressing the menu button never starts a drag.
   const { ref, handleRef, isDropTarget, isDragging } = useSortable({
     id: slot.id,
     index,
@@ -131,6 +132,7 @@ function Card({
     >
       <li
         ref={setLi}
+        data-flip={slot.id}
         data-drop-target={isDropTarget || undefined}
         className={cn(
           CARD,
@@ -171,7 +173,11 @@ function Card({
 // drag: moved to another list, it would remount and lose its drag state and focus.
 function Ghost({ slot }: { slot: Slot }) {
   return (
-    <li aria-hidden className={cn(CARD, 'bg-card relative overflow-hidden opacity-40 shadow-xs')}>
+    <li
+      data-flip="ghost"
+      aria-hidden
+      className={cn(CARD, 'bg-card relative overflow-hidden opacity-40 shadow-xs')}
+    >
       <div className={FACE}>
         <CardFace name={slot.recipes.name} />
       </div>
@@ -239,6 +245,7 @@ export function MealCell({
   return (
     <div
       ref={ref}
+      data-flip={id}
       data-drop-target={isDropTarget || undefined}
       className={cn(
         TRAY,

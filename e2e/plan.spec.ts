@@ -206,11 +206,7 @@ test('plan: drag a recipe onto a meal label to put it first', async ({ page }) =
   const lunch = [await addNth(page, 'lunch', 'salad', 0), await addNth(page, 'lunch', 'salad', 1)]
   await page.getByRole('link', { name: ambrosia, exact: true }).scrollIntoViewIfNeeded()
 
-  const label = page
-    .getByRole('link', { name: lunch[0], exact: true })
-    .locator('xpath=ancestor::ul/..')
-    .getByText('lunch', { exact: true })
-  await dragOnto(page, ambrosia, label)
+  await dragOnto(page, ambrosia, page.locator('[data-flip="2026-11-30:lunch"]').getByText('lunch'))
   await expect.poll(() => mealOrder(page, 'lunch')).toEqual([ambrosia, ...lunch])
 })
 

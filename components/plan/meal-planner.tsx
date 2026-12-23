@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
 import {
   DragDropProvider,
@@ -20,6 +21,7 @@ import { BADGE, CARD, CardFace, FACE, MealCell, SPINE, TRAY } from './meal-cell'
 import { MovePanel } from './move-panel'
 import { StepKeyboardSensor } from './step-keyboard-sensor'
 import { useCardFocus } from './use-card-focus'
+import { useFlip } from './use-flip'
 import { useMealPlan } from './use-meal-plan'
 import { useCurrentKitchen } from '@/components/kitchens/current-kitchen'
 import { Button } from '@/components/ui/button'
@@ -262,6 +264,8 @@ function Strip({ badge, children }: { badge?: ReactNode; children: ReactNode }) 
         ref={ref}
         className={cn(
           'flex min-w-0 flex-1 snap-x scroll-px-2.5 gap-3 overflow-x-auto pr-4 pl-2.5 py-1.5 [scroll-timeline:--strip_x] [scrollbar-width:none] max-md:snap-mandatory md:scroll-px-0 md:gap-4 md:pl-0',
+          // Else auto-scroll would scroll it down under a dragged card whenever a slide overhangs it.
+          'overflow-y-hidden',
           // Auto-scroll moves a few pixels at a time, which snapping would pull straight back.
           dragging && 'snap-none',
         )}
@@ -366,6 +370,7 @@ type Spot = Place & { id: string }
 function useDropSpot(
   slotsFor: (date: string, meal: MealType) => Slot[],
   week: Slot[],
+  measure: () => void,
   placing: (id: string) => boolean,
 ) {
   const [spot, setSpot] = useState<Spot | null>(null)
@@ -379,6 +384,7 @@ function useDropSpot(
       (was && next && was.id === next.id && was.index === next.index && sameMeal(was, next))
     )
       return
+    measure()
     latest.current = next
     setSpot(next)
   }
@@ -416,7 +422,8 @@ function useDropSpot(
     spot: () => latest.current,
     point: (slot: Slot, to: Point, manager: DragDropManager) => {
       const place = pointerSpot(to, manager, slot, week, latest.current)
-      if (place !== undefined) put(slot, place)
+      // Drawn in the frame it was measured in, so cards already sliding don't jump back a frame.
+      if (place !== undefined) flushSync(() => put(slot, place))
     },
     // A keyboard drag goes where it was last stepped.
     step: (slot: Slot, place: Place | null) => place && put(slot, place),
@@ -435,7 +442,8 @@ function Planner({ today }: { today: string }) {
 
   const shownDates = weekDates(plan.week)
   const weekSlots = shownDates.flatMap((d) => MEAL_TYPES.flatMap((m) => plan.slotsFor(d, m)))
-  const drop = useDropSpot(plan.slotsFor, weekSlots, plan.placing)
+  const days = useRef<HTMLDivElement>(null)
+  const drop = useDropSpot(plan.slotsFor, weekSlots, useFlip(days), plan.placing)
   const plugins = useDragPlugins(weekSlots, drop.spot)
   const focus = useCardFocus(plan.moving)
   // The panel reads its recipe from the plan, which a settle refetch can change while it's open.
@@ -457,6 +465,7 @@ function Planner({ today }: { today: string }) {
       {plan.status === 'ready' && (
         <DragDropProvider sensors={SENSORS} plugins={plugins}>
           <div
+            ref={days}
             inert={plan.stale}
             aria-busy={plan.stale}
             className={cn(DAYS, 'transition-opacity', plan.stale && 'opacity-50')}

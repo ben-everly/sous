@@ -1,4 +1,5 @@
 import type { DragDropManager } from '@dnd-kit/dom'
+import { parseTransform } from '@dnd-kit/dom/utilities'
 import { mealSlots, sameMeal, type Meal, type Place } from '@/lib/plan/move'
 import type { Slot } from '@/lib/plan/queries'
 
@@ -52,23 +53,39 @@ export function spotAt(
   }
 }
 
+// A tray sliding aside (see useFlip) counts at the place it slides to.
+const slid = (el: Element) => parseTransform(getComputedStyle(el)) ?? { x: 0, y: 0 }
+
+// A meal's run of card slots, where its tray slides to.
+export function track(element: Element) {
+  const off = slid(element)
+  const list = element.querySelector('ul')
+  const card = list?.firstElementChild as HTMLElement | null | undefined
+  const gap = list ? parseFloat(getComputedStyle(list).columnGap) || 0 : 0
+  const r = list?.getBoundingClientRect()
+  return {
+    off,
+    first: r && r.left - off.x,
+    top: r && r.top - off.y,
+    gap,
+    pitch: (card?.offsetWidth ?? 0) + gap,
+    height: card?.offsetHeight ?? 0,
+  }
+}
+
 function mealBoxes(manager: DragDropManager): MealBox[] {
   return [...manager.registry.droppables].flatMap(({ data, element }) => {
     const { date, mealType } = (data ?? {}) as Partial<Meal>
     if (!date || !mealType || !element) return []
-    const list = element.querySelector('ul')
-    const card = list?.firstElementChild as HTMLElement | null | undefined
-    const gap = list ? parseFloat(getComputedStyle(list).columnGap) || 0 : 0
-    const first = list?.getBoundingClientRect().left
-    const pitch = (card?.offsetWidth ?? 0) + gap
+    const { off, first, gap, pitch } = track(element)
     const r = element.getBoundingClientRect()
     // The strip clips the trays scrolled out of it.
     const clip = element.parentElement?.getBoundingClientRect() ?? r
     const box = {
-      left: Math.max(r.left, clip.left),
-      right: Math.min(r.right, clip.right),
-      top: r.top,
-      bottom: r.bottom,
+      left: Math.max(r.left - off.x, clip.left),
+      right: Math.min(r.right - off.x, clip.right),
+      top: r.top - off.y,
+      bottom: r.bottom - off.y,
     }
     // A meal's add button reaches past the strip's clip, so the row decides what is off the planner.
     const { left, right } = element.closest('section')?.getBoundingClientRect() ?? r

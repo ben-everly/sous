@@ -14,7 +14,13 @@ globalThis.ResizeObserver ??= class {
   unobserve() {}
   disconnect() {}
 }
-if (typeof Element !== 'undefined') Element.prototype.scrollIntoView ??= () => {}
+if (typeof Element !== 'undefined') {
+  Element.prototype.scrollIntoView ??= () => {}
+  Element.prototype.getAnimations ??= () => []
+  Element.prototype.animate ??= () => ({ cancel() {} }) as Animation
+}
+if (typeof window !== 'undefined')
+  window.matchMedia ??= (query) => ({ matches: false, media: query }) as MediaQueryList
 
 // A misspelled or unapplied TZ raises no error, and date tests would quietly run in another zone.
 const zone = new Intl.DateTimeFormat().resolvedOptions().timeZone

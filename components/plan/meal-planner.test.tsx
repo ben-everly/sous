@@ -478,8 +478,10 @@ describe('MealPlanner', () => {
       act(() => mocks.dragEnd!({ canceled: false, operation: { source, target, activatorEvent } }))
     // Cards in page order, a drag's ghost marked.
     const names = () =>
-      [...document.querySelectorAll<HTMLElement>('li')].map(
-        (li) => li.querySelector('a')?.textContent ?? `ghost ${li.textContent}`,
+      [...document.querySelectorAll<HTMLElement>('li[data-flip]')].map((li) =>
+        li.dataset.flip === 'ghost'
+          ? `ghost ${li.textContent}`
+          : li.querySelector('a')!.textContent,
       )
 
     it('moves to the spot under the pointer', () => {
