@@ -1,20 +1,21 @@
 'use client'
 
 import Link from 'next/link'
-import { useRef, useState } from 'react'
-import { useDragOperation, useDraggable, useDroppable } from '@dnd-kit/react'
+import { useCallback, useRef, useState } from 'react'
+import { useDragOperation, useDroppable } from '@dnd-kit/react'
+import { useSortable } from '@dnd-kit/react/sortable'
 import { Plus, Utensils } from 'lucide-react'
 import { CardMenu, ROUND } from './card-menu'
+import { slotOf } from './drag-announcements'
 import { RecipePicker } from './recipe-picker'
 import { SwapPicker } from './swap-picker'
 import type { RecipeHit } from '@/lib/recipes/queries'
 import type { Slot } from '@/lib/plan/queries'
-import { landingIndex, moveBlock, REASON } from '@/lib/plan/move'
+import { dragBlock, mealKey, REASON } from '@/lib/plan/move'
 import { cn } from '@/lib/utils'
 import { mealLabel, type MealType } from '@/lib/plan/week'
 
-const WIDTH = 'w-21 md:w-33'
-export const CARD = `aspect-3/2 rounded-lg ${WIDTH}`
+export const CARD = 'aspect-3/2 rounded-lg w-21 md:w-33'
 // A meal's label and cards on one tinted ground, so each meal reads as one object.
 export const TRAY =
   'group/meal bg-foreground/2 relative flex shrink-0 items-stretch gap-0.5 rounded-xl p-1 md:gap-1'
@@ -33,6 +34,10 @@ type Props = {
   onMove: (slot: Slot) => void
   onSwap: (slot: Slot, recipe: RecipeHit) => void
   moving: (id: string) => boolean
+  /** A drag's card drawn where it would land; its index counts among `slots`. */
+  ghost?: { slot: Slot; index: number }
+  /** The id of a card being dragged to another meal. */
+  away?: string
 }
 
 export function CardFace({ name }: { name: string }) {
@@ -58,28 +63,54 @@ export const BADGE =
 
 export const FACE = 'ring-foreground/10 relative block size-full rounded-lg ring-1 ring-inset'
 
+// The planner draws each drag's drop spot itself (see useDropSpot) and slides cards into it (see
+// useFlip). dnd-kit's own slide on an index change would run on top, from shapes it measured last.
+const NO_PLUGINS: never[] = []
+
 function Card({
   slot,
+  index,
+  group,
   meal,
   planned,
   onRemove,
   onMove,
   onSwap,
   moving,
+  away,
 }: {
   slot: Slot
+  index: number
+  group: string
   meal: string
   planned: string[]
   onRemove: (slot: Slot) => void
   onMove: (slot: Slot) => void
   onSwap: (slot: Slot, recipe: RecipeHit) => void
   moving: boolean
+  away: boolean
 }) {
   const [swapping, setSwapping] = useState(false)
   const li = useRef<HTMLLIElement>(null)
   const picked = useRef(false)
-  // On the link, not the <li>, so pressing the menu button never starts a drag.
-  const { ref, isDragging } = useDraggable({ id: slot.id, data: { slot }, disabled: moving })
+  // The <li> slides aside as cards make room, unclipped by its own overflow; the link is the handle,
+  // so pressing the menu button never starts a drag.
+  const { ref, handleRef, isDropTarget, isDragging } = useSortable({
+    id: slot.id,
+    index,
+    group,
+    data: { slot },
+    disabled: moving,
+    plugins: NO_PLUGINS,
+    transition: null,
+  })
+  const setLi = useCallback(
+    (el: HTMLLIElement | null) => {
+      li.current = el
+      ref(el)
+    },
+    [ref],
+  )
   return (
     <SwapPicker
       open={swapping}
@@ -100,18 +131,20 @@ function Card({
       }}
     >
       <li
-        ref={li}
+        ref={setLi}
+        data-flip={slot.id}
+        data-drop-target={isDropTarget || undefined}
         className={cn(
           CARD,
           'group/slot bg-card relative snap-start overflow-hidden shadow-xs transition-[opacity,box-shadow,scale,translate] duration-200 ease-out',
           // An open menu holds the lift, so the card and its anchored menu don't drop when the pointer moves onto the menu.
           'hover:z-10 hover:shadow-lg has-focus-visible:z-10 has-focus-visible:shadow-lg has-data-[state=open]:z-10 has-data-[state=open]:shadow-lg',
           'motion-safe:hover:-translate-y-0.5 motion-safe:hover:scale-105 motion-safe:has-focus-visible:-translate-y-0.5 motion-safe:has-focus-visible:scale-105 motion-safe:has-data-[state=open]:-translate-y-0.5 motion-safe:has-data-[state=open]:scale-105',
-          isDragging && 'opacity-40',
+          isDragging && (away ? 'opacity-0' : 'opacity-40'),
         )}
       >
         <Link
-          ref={ref}
+          ref={handleRef}
           // Without them, dnd-kit gives the draggable role="button" and roledescription "draggable",
           // which screen readers announce in place of "link".
           role="link"
@@ -136,6 +169,22 @@ function Card({
   )
 }
 
+// Where a drag over another meal would land its card. The card itself stays in its own meal for the
+// drag: moved to another list, it would remount and lose its drag state and focus.
+function Ghost({ slot }: { slot: Slot }) {
+  return (
+    <li
+      data-flip="ghost"
+      aria-hidden
+      className={cn(CARD, 'bg-card relative overflow-hidden opacity-40 shadow-xs')}
+    >
+      <div className={FACE}>
+        <CardFace name={slot.recipes.name} />
+      </div>
+    </li>
+  )
+}
+
 export function MealCell({
   date,
   mealType,
@@ -147,94 +196,81 @@ export function MealCell({
   onMove,
   onSwap,
   moving,
+  ghost,
+  away,
 }: Props) {
   const meal = mealLabel(date, mealType)
+  const id = mealKey({ date, mealType })
   const { ref, isDropTarget } = useDroppable({
-    id: `${date}:${mealType}`,
+    id,
     data: { date, mealType },
+    // CollisionPriority.Normal: a card under the pointer (High) wins over the meal, while the meal
+    // under the pointer wins over a card the dragged card's shape merely overlaps (also Normal).
+    collisionPriority: 2,
   })
   const { source } = useDragOperation()
-  const dragged = (source?.data as { slot?: Slot } | undefined)?.slot
-  const block = dragged ? moveBlock(dragged, date, mealType, week) : undefined
-  const refused = !!block && block !== 'same-meal'
+  const dragged = slotOf(source?.data)
+  const block = dragged && dragBlock(dragged, date, mealType, week)
+  const refused = !!block
   const dim = cn('transition-opacity', refused && 'opacity-40')
   // Day-full is badged once per row, not per meal.
   const badge = block === 'in-meal' && <span className={cn(BADGE, 'z-1')}>{REASON['in-meal']}</span>
-  const ghost = isDropTarget && block === null && dragged && (
-    <div aria-hidden className={cn(FACE, 'opacity-50')}>
-      <CardFace name={dragged.recipes.name} />
-    </div>
-  )
 
   const planned = slots.map((slot) => slot.recipe_id)
   const picker = {
     planned,
     label: `Add recipe to ${meal}`,
-    'data-add-to': `${date}:${mealType}`,
+    'data-add-to': id,
     onPick: (r: RecipeHit) => onAdd(r.id),
   }
 
-  const cards = slots.map((slot) => (
+  const cards = slots.map((slot, index) => (
     <Card
       key={slot.id}
       slot={slot}
+      index={index}
+      group={id}
       meal={meal}
       planned={planned}
       onRemove={onRemove}
       onMove={onMove}
       onSwap={onSwap}
       moving={moving(slot.id)}
+      away={slot.id === away}
     />
   ))
-  // Mounted for the whole drag so it can widen and collapse, sliding the next cards over. Its
-  // negative margin cancels its gap while collapsed, so starting a drag never shifts the row.
-  if (slots.length && dragged && block === null)
-    cards.splice(
-      landingIndex(dragged, slots),
-      0,
-      <li
-        key="ghost"
-        aria-hidden
-        className={cn(
-          'shrink-0 overflow-hidden transition-[width,margin] duration-200',
-          ghost ? WIDTH : '-ml-1 w-0',
-        )}
-      >
-        {ghost && <div className={CARD}>{ghost}</div>}
-      </li>,
-    )
+  if (ghost) cards.splice(ghost.index, 0, <Ghost key="ghost" slot={ghost.slot} />)
+  const shown = cards.length
 
   return (
     <div
       ref={ref}
+      data-flip={id}
       data-drop-target={isDropTarget || undefined}
       className={cn(
         TRAY,
         'snap-start',
+        // A card over the pointer wins the drop target from the tray, so a card in it counts too. In
+        // CSS, so a new target re-renders only the cards it changes. The drag's own cursor style sets
+        // every element to grabbing.
         refused &&
-          isDropTarget &&
-          // The drag's own cursor style sets every element to grabbing.
-          'cursor-not-allowed! [&_*]:cursor-not-allowed!',
+          '[&:is([data-drop-target],:has([data-drop-target]))]:cursor-not-allowed! [&:is([data-drop-target],:has([data-drop-target]))_*]:cursor-not-allowed!',
       )}
     >
       {badge}
       <span className={cn(dim, SPINE)}>{mealType}</span>
-      {slots.length ? (
-        <ul className={cn(dim, 'flex gap-1')}>{cards}</ul>
-      ) : (
-        ghost && <div className={CARD}>{ghost}</div>
-      )}
+      {!!shown && <ul className={cn(dim, 'flex gap-1')}>{cards}</ul>}
       {/* One picker for both states, so focus stays on it when the first recipe lands. */}
-      {!(slots.length ? full : ghost) && (
+      {!(shown && full) && (
         <RecipePicker
           {...picker}
-          {...(!slots.length && {
+          {...(!shown && {
             label: full ? `Day full, can't add to ${meal}` : picker.label,
             disabled: full,
           })}
           className={cn(
             dim,
-            slots.length
+            shown
               ? // Straddles the tray's edge, in the gap to the next meal, so it adds no width and
                 // a one-recipe meal lines up with an empty one.
                 [

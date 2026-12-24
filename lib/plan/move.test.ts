@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { landingIndex, moveBlock, stepMeal } from './move'
+import { moveBlock, movedRows, stepPlace, type Meal, type Place } from './move'
 import type { Slot } from './queries'
 import { MAX_SLOTS_PER_DAY, type MealType } from './week'
 
@@ -46,42 +46,104 @@ describe('moveBlock', () => {
   })
 })
 
-describe('landingIndex', () => {
-  const at = (id: string, created_at: string) => ({
-    ...slot(id, '2026-01-06', 'dinner'),
-    created_at,
+describe('stepPlace', () => {
+  const dates = ['2026-01-05', '2026-01-06', '2026-01-07']
+  // Two cards in every meal besides the dragged one, so indexes run 0..2.
+  const size = () => 2
+  const at = (mealType: MealType, index: number, date = '2026-01-06'): Place => ({
+    date,
+    mealType,
+    index,
   })
-  const meal = [at('b', '2026-01-02'), at('d', '2026-01-04')]
 
   it.each([
-    ['before newer slots', at('a', '2026-01-01'), 0],
-    ['between', at('c', '2026-01-03'), 1],
-    ['after older slots', at('e', '2026-01-05'), 2],
-    ['by id on a created_at tie', at('c', '2026-01-02'), 1],
-  ])('places it %s', (_, moved, index) => {
-    expect(landingIndex(moved, meal)).toBe(index)
+    ['left', at('lunch', 1), at('lunch', 0)],
+    ['right', at('lunch', 1), at('lunch', 2)],
+  ] as const)('steps %s one card slot within the meal', (dir, from, to) => {
+    expect(stepPlace(from, dir, false, dates, size)).toEqual(to)
+  })
+
+  it('steps right past the last slot to the start of the next meal', () => {
+    expect(stepPlace(at('lunch', 2), 'right', false, dates, size)).toEqual(at('dinner', 0))
+  })
+
+  it("steps left past the first slot to the previous meal's last slot", () => {
+    const sizes = (m: Meal) => (m.mealType === 'breakfast' ? 3 : 2)
+    expect(stepPlace(at('lunch', 0), 'left', false, dates, sizes)).toEqual(at('breakfast', 3))
+  })
+
+  it.each([
+    ['left', at('breakfast', 0)],
+    ['right', at('dinner', 2)],
+  ] as const)('stops past the %s end of the day', (dir, from) => {
+    expect(stepPlace(from, dir, false, dates, size)).toBeNull()
+  })
+
+  it.each([
+    ['left', at('lunch', 2), at('breakfast', 2)],
+    ['right', at('lunch', 0), at('dinner', 2)],
+  ] as const)('jumps %s to the end of the next meal', (dir, from, to) => {
+    expect(stepPlace(from, dir, true, dates, size)).toEqual(to)
+  })
+
+  it.each([
+    ['left', at('breakfast', 2)],
+    ['right', at('dinner', 0)],
+  ] as const)('stops a %s jump at the end of the day', (dir, from) => {
+    expect(stepPlace(from, dir, true, dates, size)).toBeNull()
+  })
+
+  it.each([
+    ['up', at('lunch', 0, '2026-01-05')],
+    ['down', at('lunch', 0, '2026-01-07')],
+  ] as const)('steps %s to the end of the same meal on the next day', (dir, to) => {
+    const sizes = (m: Meal) => (m.date === '2026-01-06' ? 2 : 0)
+    expect(stepPlace(at('lunch', 1), dir, false, dates, sizes)).toEqual(to)
+  })
+
+  it.each([
+    ['up', at('lunch', 1, '2026-01-05')],
+    ['down', at('lunch', 1, '2026-01-07')],
+  ] as const)('stops %s at the edge of the week', (dir, from) => {
+    expect(stepPlace(from, dir, false, dates, size)).toBeNull()
   })
 })
 
-describe('stepMeal', () => {
-  const dates = ['2026-01-05', '2026-01-06', '2026-01-07']
-  const at = { date: '2026-01-06', mealType: 'lunch' as const }
+describe('movedRows', () => {
+  const at = (id: string, meal_type: MealType, position: number) =>
+    ({ ...slot(id, '2026-01-05', meal_type), position }) as Slot
+  const week = [at('a', 'lunch', 1), at('b', 'lunch', 2), at('c', 'lunch', 3), at('d', 'dinner', 1)]
+  const moved = (id: string, meal_type: MealType, position: number) =>
+    movedRows(week, { ...week.find((s) => s.id === id)!, meal_type, position }).map(
+      (s) => `${s.id}${s.meal_type[0]}${s.position}`,
+    )
 
-  it.each([
-    ['left', { date: '2026-01-06', mealType: 'breakfast' }],
-    ['right', { date: '2026-01-06', mealType: 'dinner' }],
-    ['up', { date: '2026-01-05', mealType: 'lunch' }],
-    ['down', { date: '2026-01-07', mealType: 'lunch' }],
-  ] as const)('steps %s to the neighbouring meal', (dir, next) => {
-    expect(stepMeal(at, dir, dates)).toEqual(next)
+  it('reorders within a meal, numbering it 1..n', () => {
+    expect(moved('c', 'lunch', 1)).toEqual(['cl1', 'al2', 'bl3'])
   })
 
-  it.each([
-    ['left', { date: '2026-01-06', mealType: 'breakfast' }],
-    ['right', { date: '2026-01-06', mealType: 'dinner' }],
-    ['up', { date: '2026-01-05', mealType: 'lunch' }],
-    ['down', { date: '2026-01-07', mealType: 'lunch' }],
-  ] as const)('stops at the %s edge', (dir, edge) => {
-    expect(stepMeal(edge, dir, dates)).toBeNull()
+  it('moves to another meal and closes the gap it leaves', () => {
+    expect(moved('a', 'dinner', 2)).toEqual(['ad2', 'bl1', 'cl2'])
+  })
+
+  it('clamps an index past the end', () => {
+    expect(moved('a', 'dinner', 9)).toEqual(['ad2', 'bl1', 'cl2'])
+  })
+
+  it('numbers a meal with gaps 1..n', () => {
+    const gapped = [at('a', 'lunch', 1), at('b', 'lunch', 5)]
+    expect(movedRows(gapped, { ...gapped[0], meal_type: 'dinner', position: 1 })).toEqual([
+      { ...gapped[0], meal_type: 'dinner', position: 1 },
+      { ...gapped[1], position: 1 },
+    ])
+  })
+
+  it('places a slot from outside the week', () => {
+    const outside = { ...at('x', 'lunch', 2), date: '2026-01-01' }
+    expect(movedRows(week, { ...outside, date: '2026-01-05' }).map((s) => s.id)).toEqual([
+      'x',
+      'b',
+      'c',
+    ])
   })
 })

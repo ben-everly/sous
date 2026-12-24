@@ -7,6 +7,9 @@ export type Database = MergeDeep<
   {
     public: {
       Tables: {
+        meal_plan_slots: {
+          Insert: { position?: number }
+        }
         recipes: {
           Row: { ingredients: Ingredients; directions: Directions; nutrition: Nutrition | null }
           Insert: { ingredients: Ingredients; directions: Directions; nutrition?: Nutrition | null }

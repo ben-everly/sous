@@ -119,6 +119,95 @@ test('plan: drag a recipe to another meal, persist across reload, undo', async (
   await expect(link).toHaveAttribute('aria-grabbed', 'false')
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/\/recipes\/ambrosia$/)
+
+  await page.goBack()
+  await link.click()
+  await expect(page).toHaveURL(/\/recipes\/ambrosia$/)
+})
+
+// Adds the nth recipe matching `query` to a Monday meal and returns its name.
+const addNth = async (page: Page, meal: string, query: string, nth: number) => {
+  await page.getByRole('button', { name: `Add recipe to Monday ${meal}` }).click()
+  await page.getByPlaceholder('Search recipes...').fill(query)
+  const option = page.getByRole('option', { name: new RegExp(query, 'i') }).nth(nth)
+  const name = (await option.textContent())!.trim()
+  await option.click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  return name
+}
+
+const mealOrder = (page: Page, meal: string) =>
+  page
+    .getByRole('button', { name: new RegExp(`^Options for .+ in Monday ${meal}$`) })
+    .evaluateAll((els) =>
+      els.map((e) => e.getAttribute('aria-label')!.replace(/^Options for (.+) in .+$/, '$1')),
+    )
+
+// Step by step, as a person drags, letting the cards settle each time.
+const dragOnto = async (page: Page, from: string, onto: string | Locator) => {
+  const a = (await page.getByRole('link', { name: from, exact: true }).boundingBox())!
+  const to = typeof onto === 'string' ? page.getByRole('link', { name: onto, exact: true }) : onto
+  const b = (await to.boundingBox())!
+  const [x0, y] = [a.x + a.width / 2, a.y + a.height / 2]
+  const x1 = b.x + b.width / 4
+  await page.mouse.move(x0, y)
+  await page.mouse.down()
+  for (let i = 1; i <= 12; i++) {
+    await page.mouse.move(x0 + ((x1 - x0) * i) / 12, y)
+    await page.waitForFunction(() =>
+      document
+        .getAnimations()
+        .every((a) => a.playState !== 'running' || !(a.timeline instanceof DocumentTimeline)),
+    )
+  }
+  await page.mouse.up()
+}
+
+test('plan: drag a recipe to an earlier spot in its meal, persist across reload', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date(2026, 10, 30, 12))
+  await page.goto('/plan')
+  const names: string[] = []
+  for (let i = 0; i < 3; i++) names.push(await addNth(page, 'dinner', 'salad', i))
+  const [first, second, third] = names
+  await page.getByRole('link', { name: first, exact: true }).scrollIntoViewIfNeeded()
+  await expect.poll(() => mealOrder(page, 'dinner')).toEqual(names)
+
+  await dragOnto(page, third, first)
+  await expect.poll(() => mealOrder(page, 'dinner')).toEqual([third, first, second])
+  await expect(page.getByText(/^Moved "/)).toHaveCount(0)
+
+  await page.reload()
+  await expect.poll(() => mealOrder(page, 'dinner')).toEqual([third, first, second])
+})
+
+test('plan: drag a recipe into the middle of another meal', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 10, 30, 12))
+  await page.goto('/plan')
+  // The meal it leaves keeps a card, so React still renders that list after the move.
+  const ambrosia = await addNth(page, 'breakfast', 'ambros', 0)
+  const stays = await addNth(page, 'breakfast', 'chicken', 0)
+  const lunch = [await addNth(page, 'lunch', 'salad', 0), await addNth(page, 'lunch', 'salad', 1)]
+  await page.getByRole('link', { name: ambrosia, exact: true }).scrollIntoViewIfNeeded()
+
+  await dragOnto(page, ambrosia, lunch[1])
+  await expect.poll(() => mealOrder(page, 'lunch')).toEqual([lunch[0], ambrosia, lunch[1]])
+  await expect.poll(() => mealOrder(page, 'breakfast')).toEqual([stays])
+
+  await page.reload()
+  await expect.poll(() => mealOrder(page, 'lunch')).toEqual([lunch[0], ambrosia, lunch[1]])
+})
+
+test('plan: drag a recipe onto a meal label to put it first', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 10, 30, 12))
+  await page.goto('/plan')
+  const ambrosia = await addNth(page, 'breakfast', 'ambros', 0)
+  const lunch = [await addNth(page, 'lunch', 'salad', 0), await addNth(page, 'lunch', 'salad', 1)]
+  await page.getByRole('link', { name: ambrosia, exact: true }).scrollIntoViewIfNeeded()
+
+  await dragOnto(page, ambrosia, page.locator('[data-flip="2026-11-30:lunch"]').getByText('lunch'))
+  await expect.poll(() => mealOrder(page, 'lunch')).toEqual([ambrosia, ...lunch])
 })
 
 test('plan: navigate weeks with history, and open a misaligned week', async ({ page }) => {
@@ -227,12 +316,7 @@ test('plan: dragging to the edge of a day scrolls it to reach later meals', asyn
   await expect
     .poll(() => strip.evaluate((e) => e.scrollLeft + e.clientWidth >= e.scrollWidth - 1))
     .toBe(true)
-  // Not `dinner`: by now its add button has been replaced by the drop preview.
-  const tray = link
-    .locator('xpath=ancestor::section')
-    .getByText('dinner', { exact: true })
-    .locator('..')
-  const to = (await tray.boundingBox())!
+  const to = (await dinner.boundingBox())!
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 5 })
   await page.mouse.up()
   await expect(
@@ -283,10 +367,8 @@ test('plan: numpad arrows step a keyboard drag', async ({ page }) => {
 })
 
 test('plan: a rejected keyboard drop keeps focus on the card', async ({ page }) => {
-  await page.route('**/rest/v1/meal_plan_slots*', (route) =>
-    route.request().method() === 'PATCH'
-      ? route.fulfill({ status: 400, json: { code: 'P0001', message: 'rejected' } })
-      : route.fallback(),
+  await page.route('**/rest/v1/rpc/move_slot', (route) =>
+    route.fulfill({ status: 400, json: { code: 'P0001', message: 'rejected' } }),
   )
   const link = await keyboardToDinner(page, 'Space')
   await expect(page.getByText("Couldn't move Ambrosia. It's back in Monday lunch.")).toBeVisible()
@@ -299,8 +381,7 @@ test('plan: a rejected keyboard drop keeps focus on the card', async ({ page }) 
 test('plan: a keyboard drop leaves focus alone once the user moves it', async ({ page }) => {
   let release = () => {}
   const held = new Promise<void>((r) => (release = r))
-  await page.route('**/rest/v1/meal_plan_slots*', async (route) => {
-    if (route.request().method() !== 'PATCH') return route.fallback()
+  await page.route('**/rest/v1/rpc/move_slot', async (route) => {
     await held
     await route.fulfill({ status: 400, json: { code: 'P0001', message: 'rejected' } })
   })
@@ -331,15 +412,78 @@ test('plan: arrow keys step a keyboard drag from meal to meal', async ({ page })
   await page.keyboard.press('Space')
 
   await page.keyboard.press('ArrowDown')
-  await expect(page.getByText('Ambrosia is over Tuesday lunch.')).toBeAttached()
+  await expect(page.getByText('Ambrosia is position 1 of 1 in Tuesday lunch.')).toBeAttached()
   await page.keyboard.press('ArrowLeft')
-  await expect(page.getByText('Ambrosia is over Tuesday breakfast.')).toBeAttached()
+  await expect(page.getByText('Ambrosia is position 1 of 1 in Tuesday breakfast.')).toBeAttached()
   await page.keyboard.press('ArrowLeft')
   await page.keyboard.press('Space')
 
   await expect(
     page.getByRole('button', { name: 'Options for Ambrosia in Tuesday breakfast', exact: true }),
   ).toHaveCount(1)
+})
+
+test('plan: a keyboard step right holds the card over its drop spot', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 10, 30, 12))
+  await page.goto('/plan')
+  for (const [query, name] of [
+    ['ambros', 'Ambrosia'],
+    ['salad', undefined],
+  ] as const) {
+    await page.getByRole('button', { name: 'Add recipe to Monday lunch' }).click()
+    await page.getByPlaceholder('Search recipes...').fill(query)
+    const options = page.getByRole('option', name ? { name, exact: true } : {})
+    await options.first().click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+  const link = page.getByRole('link', { name: 'Ambrosia', exact: true })
+  await link.focus()
+  await page.keyboard.press('Space')
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByText('Ambrosia is position 2 of 2 in Monday lunch.')).toBeAttached()
+
+  const centre = async (l: Locator) => {
+    const b = (await l.boundingBox())!
+    return b.x + b.width / 2
+  }
+  const spot = link.locator('xpath=ancestor::li')
+  const overlay = page.locator('[data-dnd-overlay]')
+  await expect
+    .poll(async () => Math.abs((await centre(overlay)) - (await centre(spot))))
+    .toBeLessThan(2)
+})
+
+test('plan: a keyboard step to the end of a meal scrolls its drop spot into view', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.clock.setFixedTime(new Date(2026, 10, 30, 12))
+  await page.goto('/plan')
+  const add = async (meal: string, query: string, nth: number) => {
+    await page.getByRole('button', { name: `Add recipe to Monday ${meal}` }).click()
+    await page.getByPlaceholder('Search recipes...').fill(query)
+    await page
+      .getByRole('option', { name: new RegExp(query, 'i') })
+      .nth(nth)
+      .click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+  await add('breakfast', 'ambros', 0)
+  for (let i = 0; i < 4; i++) await add('lunch', 'salad', i)
+  const link = page.getByRole('link', { name: 'Ambrosia', exact: true })
+  await link.scrollIntoViewIfNeeded()
+  await link.focus()
+  await page.keyboard.press('Space')
+  await page.keyboard.press('Shift+ArrowRight')
+  await expect(page.getByText('Ambrosia is position 5 of 5 in Monday lunch.')).toBeAttached()
+
+  const strip = link.locator('xpath=ancestor::div[contains(@class, "overflow-x-auto")]')
+  const ghost = (await page.locator('[data-flip="ghost"]').boundingBox())!
+  const clip = (await strip.boundingBox())!
+  expect(ghost.x).toBeGreaterThanOrEqual(clip.x - 1)
+  expect(ghost.x + ghost.width).toBeLessThanOrEqual(clip.x + clip.width + 1)
+  const overlay = (await page.locator('[data-dnd-overlay]').boundingBox())!
+  expect(Math.abs(overlay.x + overlay.width / 2 - (ghost.x + ghost.width / 2))).toBeLessThan(2)
 })
 
 test('plan: quick keys land where they point', async ({ page }) => {
@@ -358,6 +502,37 @@ test('plan: quick keys land where they point', async ({ page }) => {
   await expect(
     page.getByRole('button', { name: 'Options for Ambrosia in Tuesday breakfast', exact: true }),
   ).toHaveCount(1)
+})
+
+test('plan: arrow keys reorder a recipe within its meal, persist across reload', async ({
+  page,
+}) => {
+  await page.clock.setFixedTime(new Date(2026, 10, 30, 12))
+  await page.goto('/plan')
+  const names: string[] = []
+  for (let i = 0; i < 3; i++) names.push(await addNth(page, 'dinner', 'salad', i))
+  const [first, second, third] = names
+  await expect.poll(() => mealOrder(page, 'dinner')).toEqual(names)
+
+  await page.getByRole('link', { name: third, exact: true }).focus()
+  for (const key of ['Space', 'ArrowLeft', 'ArrowLeft', 'Space']) await page.keyboard.press(key)
+  await expect.poll(() => mealOrder(page, 'dinner')).toEqual([third, first, second])
+  await expect(page.getByText(/^Moved "/)).toHaveCount(0)
+
+  await page.reload()
+  await expect.poll(() => mealOrder(page, 'dinner')).toEqual([third, first, second])
+})
+
+test('plan: Shift+Arrow jumps a keyboard drag to the end of the next meal', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 10, 30, 12))
+  await page.goto('/plan')
+  const ambrosia = await addNth(page, 'breakfast', 'ambros', 0)
+  const lunch = [await addNth(page, 'lunch', 'salad', 0), await addNth(page, 'lunch', 'salad', 1)]
+
+  await page.getByRole('link', { name: ambrosia, exact: true }).focus()
+  for (const key of ['Space', 'Shift+ArrowRight', 'Space']) await page.keyboard.press(key)
+
+  await expect.poll(() => mealOrder(page, 'lunch')).toEqual([...lunch, ambrosia])
 })
 
 test('plan: Tab cancels a keyboard drag instead of dropping the card', async ({ page }) => {

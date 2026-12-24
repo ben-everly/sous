@@ -38,6 +38,7 @@ export type Database = {
           id: string
           kitchen_id: string
           meal_type: Database['public']['Enums']['meal_type']
+          position: number
           recipe_id: string
           updated_at: string
         }
@@ -48,6 +49,7 @@ export type Database = {
           id?: string
           kitchen_id: string
           meal_type: Database['public']['Enums']['meal_type']
+          position: number
           recipe_id: string
           updated_at?: string
         }
@@ -57,6 +59,7 @@ export type Database = {
           id?: string
           kitchen_id?: string
           meal_type?: Database['public']['Enums']['meal_type']
+          position?: number
           recipe_id?: string
           updated_at?: string
         }
@@ -190,6 +193,30 @@ export type Database = {
       }
     }
     Functions: {
+      move_slot: {
+        Args: {
+          date: string
+          id: string
+          index: number
+          meal_type: Database['public']['Enums']['meal_type']
+        }
+        Returns: {
+          created_at: string
+          date: string
+          id: string
+          kitchen_id: string
+          meal_type: Database['public']['Enums']['meal_type']
+          position: number
+          recipe_id: string
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: '*'
+          to: 'meal_plan_slots'
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
       purge_kitchen: {
         Args: { kitchen_id: string }
         Returns: {
