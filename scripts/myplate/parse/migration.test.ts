@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { type Record } from './record'
-import { seedSql, statement } from './seed'
+import { migrationSql, statement } from './migration'
 
 const record = (overrides: Partial<Record> = {}): Record => ({
   slug: 'mango-salsa1',
@@ -50,9 +50,9 @@ describe('statement', () => {
   })
 })
 
-describe('seedSql', () => {
+describe('migrationSql', () => {
   it('records the row count and warns the file is generated', () => {
-    const sql = seedSql([record(), record({ slug: 'other' })], 'data/myplate/pages/flat')
+    const sql = migrationSql([record(), record({ slug: 'other' })], 'data/myplate/pages/flat')
     expect(sql).toContain('Do not edit by hand')
     expect(sql).toContain('2 recipes')
   })

@@ -5,7 +5,7 @@ import { message } from './shared/errors.ts'
 import { configure, HELP } from './parse/config.ts'
 import { extract } from './parse/extract.ts'
 import { type Record, recordSchema } from './parse/record.ts'
-import { seedSql } from './parse/seed.ts'
+import { migrationSql } from './parse/migration.ts'
 
 const main = async () => {
   const result = configure(process.argv.slice(2))
@@ -44,7 +44,7 @@ const main = async () => {
     records.push(parsed.data)
   }
 
-  await writeFile(out, seedSql(records, pages))
+  await writeFile(out, migrationSql(records, pages))
   console.log(`Parsed ${records.length}/${files.length} pages into ${out}`)
 
   if (failures.length) {
