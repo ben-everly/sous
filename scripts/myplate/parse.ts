@@ -8,7 +8,7 @@ import { type Record, recordSchema } from './parse/record.ts'
 import { migrationSql } from './parse/migration.ts'
 
 const main = async () => {
-  const result = configure(process.argv.slice(2))
+  const result = configure(process.argv.slice(2), new Date())
   if ('help' in result) {
     console.log(HELP)
     return
