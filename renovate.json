@@ -4,9 +4,11 @@
   "rangeStrategy": "pin",
   "semanticCommits": "enabled",
   "minimumReleaseAge": "3 days",
+  "minimumReleaseAgePackageManagerSync": true,
   "automergeStrategy": "squash",
   "platformCommit": "enabled",
   "rebaseWhen": "behind-base-branch",
+  "lockFileMaintenance": { "enabled": true, "automerge": true },
   "packageRules": [
     { "matchDepTypes": ["engines"], "enabled": false },
     {
