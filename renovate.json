@@ -3,6 +3,10 @@
   "extends": ["config:recommended", ":semanticCommitTypeAll(chore)"],
   "rangeStrategy": "pin",
   "semanticCommits": "enabled",
+  "minimumReleaseAge": "3 days",
+  "automergeStrategy": "squash",
+  "platformCommit": "enabled",
+  "rebaseWhen": "behind-base-branch",
   "packageRules": [
     { "matchDepTypes": ["engines"], "enabled": false },
     {
@@ -16,6 +20,12 @@
     {
       "groupName": "next",
       "matchPackageNames": ["next", "eslint-config-next"]
+    },
+    { "matchUpdateTypes": ["patch", "minor"], "automerge": true },
+    {
+      "matchUpdateTypes": ["minor"],
+      "matchCurrentVersion": "<1.0.0",
+      "automerge": false
     }
   ]
 }
