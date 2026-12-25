@@ -1,0 +1,21 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":semanticCommitTypeAll(chore)"],
+  "rangeStrategy": "pin",
+  "semanticCommits": "enabled",
+  "packageRules": [
+    { "matchDepTypes": ["engines"], "enabled": false },
+    {
+      "groupName": "supabase-cache-helpers",
+      "matchPackageNames": ["@supabase-cache-helpers/{/,}**"]
+    },
+    {
+      "groupName": "supabase-js",
+      "matchPackageNames": ["@supabase/supabase-js", "@supabase/postgrest-js"]
+    },
+    {
+      "groupName": "next",
+      "matchPackageNames": ["next", "eslint-config-next"]
+    }
+  ]
+}
