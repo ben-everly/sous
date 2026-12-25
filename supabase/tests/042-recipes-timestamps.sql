@@ -28,7 +28,7 @@ on conflict (slug) do update set
 select is(
   (select updated_at from public.recipes where slug = 'zz-test-oat-bars'),
   '2000-01-01'::timestamptz,
-  'a re-seed with unchanged content leaves updated_at alone'
+  'a catalog re-import with unchanged content leaves updated_at alone'
 );
 
 insert into public.recipes (slug, name, ingredients, directions)
@@ -38,7 +38,7 @@ on conflict (slug) do update set
 select is(
   (select updated_at from public.recipes where slug = 'zz-test-oat-bars'),
   now(),
-  'a re-seed with changed content bumps updated_at'
+  'a catalog re-import with changed content bumps updated_at'
 );
 select is(
   (select created_at from public.recipes where slug = 'zz-test-oat-bars'),

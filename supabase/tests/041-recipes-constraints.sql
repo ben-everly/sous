@@ -15,7 +15,7 @@ select throws_ok(
       values ('zz-test-mango-salsa1', 'Dupe', '[{"name": null, "items": ["x"]}]'::jsonb, '[{"name": null, "steps": ["s"]}]'::jsonb)$$,
   '23505',
   null,
-  'slug is unique, so re-running the seed cannot duplicate a recipe'
+  'slug is unique, so re-running the catalog migration cannot duplicate a recipe'
 );
 select throws_ok(
   $$insert into public.recipes (slug, name, ingredients, directions)
