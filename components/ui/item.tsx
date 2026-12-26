@@ -5,12 +5,30 @@ import { Slot } from 'radix-ui'
 
 import { Separator } from '@/components/ui/separator'
 
-function ItemGroup({ className, ...props }: React.ComponentProps<'div'>) {
+const itemGroupVariants = cva('group/item-group flex flex-col', {
+  variants: {
+    variant: {
+      default: '',
+      // White against the tinted page, like the cards elsewhere.
+      outline: 'bg-card rounded-md border',
+    },
+  },
+  defaultVariants: {
+    variant: 'default',
+  },
+})
+
+function ItemGroup({
+  className,
+  variant = 'default',
+  ...props
+}: React.ComponentProps<'div'> & VariantProps<typeof itemGroupVariants>) {
   return (
     <div
       role="list"
       data-slot="item-group"
-      className={cn('group/item-group flex flex-col', className)}
+      data-variant={variant}
+      className={cn(itemGroupVariants({ variant, className }))}
       {...props}
     />
   )
