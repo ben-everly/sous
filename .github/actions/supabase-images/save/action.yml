@@ -17,7 +17,7 @@ runs:
         docker save -o ~/supabase-images/images.tar $(docker images --format '{{.Repository}}:{{.Tag}}' --filter reference="${SUPABASE_INTERNAL_IMAGE_REGISTRY:-public.ecr.aws}/supabase/*")
     - name: Cache Supabase images
       if: github.ref == 'refs/heads/main' && inputs.cache-hit != 'true'
-      uses: actions/cache/save@v5
+      uses: actions/cache/save@v5.1.0
       with:
         path: ~/supabase-images
         key: ${{ inputs.key }}
