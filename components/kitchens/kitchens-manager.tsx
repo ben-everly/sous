@@ -6,9 +6,8 @@ import { useKitchens } from './use-kitchens'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription } from '@/components/ui/empty'
 import { LoadError } from '@/components/load-error'
-import { Item, ItemGroup, ItemSeparator } from '@/components/ui/item'
-import { KitchenRow, LIST } from './kitchen-row'
-import { cn } from '@/lib/utils'
+import { Item, ItemActions, ItemContent, ItemGroup, ItemSeparator } from '@/components/ui/item'
+import { KitchenRow } from './kitchen-row'
 import { KitchenNameForm } from './kitchen-name-form'
 import { KitchenTrash } from './kitchen-trash'
 
@@ -24,15 +23,17 @@ export function KitchensManager() {
 
   if (status === 'loading') {
     return (
-      <ul className={cn(LIST, 'mt-6')} aria-busy="true" aria-label="Loading kitchens">
-        <li aria-hidden className="flex items-center justify-between gap-3 px-4 py-3">
-          <div className="bg-muted h-4 w-40 animate-pulse rounded" />
-          <div className="flex items-center gap-1">
+      <ItemGroup variant="outline" className="mt-6" aria-busy="true" aria-label="Loading kitchens">
+        <Item role="listitem" size="sm" aria-hidden>
+          <ItemContent>
+            <div className="bg-muted h-4 w-40 animate-pulse rounded" />
+          </ItemContent>
+          <ItemActions>
             <div className="bg-muted size-8 animate-pulse rounded" />
             <div className="bg-muted size-8 animate-pulse rounded" />
-          </div>
-        </li>
-      </ul>
+          </ItemActions>
+        </Item>
+      </ItemGroup>
     )
   }
 

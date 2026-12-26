@@ -26,6 +26,15 @@ describe('KitchensManager', () => {
     expect(await screen.findByText('Beach House')).toBeInTheDocument()
   })
 
+  it('shows a busy loading list while kitchens are fetched', async () => {
+    mockSupabase.requestSpy.mockImplementationOnce(() => new Promise<void>(() => {}))
+    renderManager()
+
+    const list = await screen.findByRole('list', { name: 'Loading kitchens' })
+    expect(list).toHaveAttribute('aria-busy', 'true')
+    expect(within(list).getAllByRole('listitem', { hidden: true })).toHaveLength(1)
+  })
+
   it('lists each kitchen as a listitem of one list', async () => {
     const lake = { id: 'k2', name: 'Lake House', created_at: '2026-01-02', deleted_at: null }
     mockSupabase.results.select = { data: [beach, lake], error: null }
