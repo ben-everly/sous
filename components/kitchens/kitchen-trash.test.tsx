@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { KitchenTrash } from './kitchen-trash'
 import type { Kitchen } from '@/lib/kitchens/types'
@@ -52,6 +52,12 @@ describe('KitchenTrash', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Trash (1)' }))
     expect(screen.getByText('Beach House')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Restore Beach House' })).toBeInTheDocument()
+  })
+
+  it('lists each trashed kitchen as a listitem of one list', () => {
+    renderTrash({ deleted: [trashed, { ...trashed, id: 'k2', name: 'Cabin' }] })
+    fireEvent.click(screen.getByRole('button', { name: 'Trash (2)' }))
+    expect(within(screen.getByRole('list')).getAllByRole('listitem')).toHaveLength(2)
   })
 
   it('restores a kitchen via the callback', () => {

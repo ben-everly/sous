@@ -7,9 +7,6 @@ import { Item, ItemActions, ItemContent, ItemTitle } from '@/components/ui/item'
 import { KitchenNameForm } from './kitchen-name-form'
 import type { Kitchen } from '@/lib/kitchens/types'
 
-// White against the tinted page, like the cards elsewhere.
-export const LIST = 'bg-card divide-y rounded-md border'
-
 export function KitchenRow({
   kitchen,
   isEditing,
