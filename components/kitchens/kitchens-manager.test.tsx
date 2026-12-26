@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { makeWrapper } from '@/test/query-wrapper'
 import { mockSupabase, resetMockSupabase, type Row } from '@/test/supabase-mock'
@@ -24,6 +24,24 @@ describe('KitchensManager', () => {
     mockSupabase.results.select = { data: [beach], error: null }
     renderManager()
     expect(await screen.findByText('Beach House')).toBeInTheDocument()
+  })
+
+  it('lists each kitchen as a listitem of one list', async () => {
+    const lake = { id: 'k2', name: 'Lake House', created_at: '2026-01-02', deleted_at: null }
+    mockSupabase.results.select = { data: [beach, lake], error: null }
+    renderManager()
+    await screen.findByText('Beach House')
+
+    const items = within(screen.getByRole('list')).getAllByRole('listitem')
+    expect(items).toHaveLength(2)
+    expect(items[0]).toHaveTextContent('Beach House')
+    expect(items[1]).toHaveTextContent('Lake House')
+  })
+
+  it('puts the draft form inside a listitem', async () => {
+    renderManager()
+    fireEvent.click(await screen.findByRole('button', { name: 'Add kitchen' }))
+    expect(screen.getByLabelText('New kitchen name').closest('[role="listitem"]')).not.toBeNull()
   })
 
   it('shows a retry view on load failure, then the list when retried', async () => {

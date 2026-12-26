@@ -1,11 +1,12 @@
 'use client'
 
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Plus } from 'lucide-react'
 import { useKitchens } from './use-kitchens'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyContent, EmptyDescription } from '@/components/ui/empty'
 import { LoadError } from '@/components/load-error'
+import { Item, ItemGroup, ItemSeparator } from '@/components/ui/item'
 import { KitchenRow, LIST } from './kitchen-row'
 import { cn } from '@/lib/utils'
 import { KitchenNameForm } from './kitchen-name-form'
@@ -48,39 +49,44 @@ export function KitchensManager() {
         </Empty>
       ) : (
         <>
-          <ul className={LIST}>
-            {kitchens.map((k) => (
-              <KitchenRow
-                key={k.id}
-                kitchen={k}
-                isEditing={editingId === k.id}
-                onEdit={() => setEditingId(k.id)}
-                onCancelEdit={() => setEditingId(null)}
-                onRename={async (name) => {
-                  const ok = await rename(k.id, name)
-                  if (ok) setEditingId(null)
-                  return ok
-                }}
-                onRequestDelete={() => softDelete(k)}
-              />
-            ))}
-            {draftOpen && (
-              <li className="flex items-center justify-between gap-3 px-4 py-3">
-                <KitchenNameForm
-                  initialValue=""
-                  inputLabel="New kitchen name"
-                  submitLabel="Add"
-                  placeholder="Name your kitchen"
-                  onSubmit={async (name) => {
-                    const ok = await create(name)
-                    if (ok) setDraftOpen(false)
+          <ItemGroup variant="outline">
+            {kitchens.map((k, i) => (
+              <Fragment key={k.id}>
+                {i > 0 && <ItemSeparator />}
+                <KitchenRow
+                  kitchen={k}
+                  isEditing={editingId === k.id}
+                  onEdit={() => setEditingId(k.id)}
+                  onCancelEdit={() => setEditingId(null)}
+                  onRename={async (name) => {
+                    const ok = await rename(k.id, name)
+                    if (ok) setEditingId(null)
                     return ok
                   }}
-                  onCancel={() => setDraftOpen(false)}
+                  onRequestDelete={() => softDelete(k)}
                 />
-              </li>
+              </Fragment>
+            ))}
+            {draftOpen && (
+              <>
+                {kitchens.length > 0 && <ItemSeparator />}
+                <Item role="listitem" size="sm">
+                  <KitchenNameForm
+                    initialValue=""
+                    inputLabel="New kitchen name"
+                    submitLabel="Add"
+                    placeholder="Name your kitchen"
+                    onSubmit={async (name) => {
+                      const ok = await create(name)
+                      if (ok) setDraftOpen(false)
+                      return ok
+                    }}
+                    onCancel={() => setDraftOpen(false)}
+                  />
+                </Item>
+              </>
             )}
-          </ul>
+          </ItemGroup>
 
           {!draftOpen && (
             <Button onClick={() => setDraftOpen(true)}>
