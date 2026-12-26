@@ -15,7 +15,7 @@ runs:
       run: echo "key=${{ runner.os }}-supabase-${SUPABASE_INTERNAL_IMAGE_REGISTRY:-public.ecr.aws}-$(node -p "require('supabase/package.json').version")-${{ hashFiles('supabase/config.toml') }}-${SUPABASE_EXCLUDE//,/-}" >> "$GITHUB_OUTPUT"
     - name: Restore Supabase images
       id: sb-cache
-      uses: actions/cache/restore@v5
+      uses: actions/cache/restore@v5.1.0
       with:
         path: ~/supabase-images
         key: ${{ steps.sb.outputs.key }}
