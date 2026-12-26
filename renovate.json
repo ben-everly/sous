@@ -1,0 +1,33 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":semanticCommitTypeAll(chore)"],
+  "rangeStrategy": "pin",
+  "semanticCommits": "enabled",
+  "minimumReleaseAge": "3 days",
+  "minimumReleaseAgePackageManagerSync": true,
+  "automergeStrategy": "squash",
+  "platformCommit": "enabled",
+  "rebaseWhen": "behind-base-branch",
+  "lockFileMaintenance": { "enabled": true, "automerge": true },
+  "packageRules": [
+    { "matchDepTypes": ["engines"], "enabled": false },
+    {
+      "groupName": "supabase-cache-helpers",
+      "matchPackageNames": ["@supabase-cache-helpers/{/,}**"]
+    },
+    {
+      "groupName": "supabase-js",
+      "matchPackageNames": ["@supabase/supabase-js", "@supabase/postgrest-js"]
+    },
+    {
+      "groupName": "next",
+      "matchPackageNames": ["next", "eslint-config-next"]
+    },
+    { "matchUpdateTypes": ["patch", "minor"], "automerge": true },
+    {
+      "matchUpdateTypes": ["minor"],
+      "matchCurrentVersion": "<1.0.0",
+      "automerge": false
+    }
+  ]
+}
