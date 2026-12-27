@@ -1,4 +1,4 @@
-'use client'
+import 'client-only'
 
 import { useCallback, useEffect, useState } from 'react'
 import { markResendSent, resendCooldownRemainingMs } from '@/lib/auth/resend-cooldown'
