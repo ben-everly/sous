@@ -1,4 +1,4 @@
-'use client'
+import 'client-only'
 
 import { Fragment, useState } from 'react'
 import { formatDistanceToNowStrict } from 'date-fns'

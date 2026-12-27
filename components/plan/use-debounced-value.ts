@@ -1,3 +1,5 @@
+import 'client-only'
+
 import { useEffect, useState } from 'react'
 
 export function useDebouncedValue<T>(value: T, ms: number): T {

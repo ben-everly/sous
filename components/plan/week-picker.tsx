@@ -1,4 +1,4 @@
-'use client'
+import 'client-only'
 
 import { getDay, parseISO, type Day } from 'date-fns'
 import { ChevronDown } from 'lucide-react'

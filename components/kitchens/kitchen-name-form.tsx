@@ -1,4 +1,4 @@
-'use client'
+import 'client-only'
 
 import { useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'

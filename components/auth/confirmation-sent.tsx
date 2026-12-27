@@ -1,4 +1,4 @@
-'use client'
+import 'client-only'
 
 import type { ReactNode } from 'react'
 import { createClient } from '@/lib/supabase/client'

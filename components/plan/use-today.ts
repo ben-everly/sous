@@ -1,3 +1,5 @@
+import 'client-only'
+
 import { useSyncExternalStore } from 'react'
 import { formatISO } from 'date-fns'
 

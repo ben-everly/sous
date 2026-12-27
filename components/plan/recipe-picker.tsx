@@ -1,4 +1,4 @@
-'use client'
+import 'client-only'
 
 import { useState, type ReactNode } from 'react'
 import { Check } from 'lucide-react'

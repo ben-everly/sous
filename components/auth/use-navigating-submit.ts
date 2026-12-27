@@ -1,3 +1,5 @@
+import 'client-only'
+
 import { useState } from 'react'
 
 // One-way by design: the spinner must outlive the redirect, so there is no reset.
