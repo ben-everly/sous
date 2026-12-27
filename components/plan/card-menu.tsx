@@ -1,4 +1,4 @@
-'use client'
+import 'client-only'
 
 import { useRef } from 'react'
 import { Ellipsis } from 'lucide-react'

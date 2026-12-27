@@ -1,4 +1,4 @@
-'use client'
+import 'client-only'
 
 import { useId, type ComponentProps } from 'react'
 import {

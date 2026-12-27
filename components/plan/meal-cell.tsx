@@ -1,4 +1,4 @@
-'use client'
+import 'client-only'
 
 import Link from 'next/link'
 import { useCallback, useRef, useState } from 'react'

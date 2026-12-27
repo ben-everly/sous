@@ -1,4 +1,4 @@
-'use client'
+import 'client-only'
 
 import { useEffect, useMemo, useState } from 'react'
 import { parseISO } from 'date-fns'
