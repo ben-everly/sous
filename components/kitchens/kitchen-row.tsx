@@ -3,11 +3,9 @@
 import { Pencil, Trash2 } from 'lucide-react'
 import { kitchenLabel } from '@/lib/kitchens/kitchen-label'
 import { Button } from '@/components/ui/button'
+import { Item, ItemActions, ItemContent, ItemTitle } from '@/components/ui/item'
 import { KitchenNameForm } from './kitchen-name-form'
 import type { Kitchen } from '@/lib/kitchens/types'
-
-// White against the tinted page, like the cards elsewhere.
-export const LIST = 'bg-card divide-y rounded-md border'
 
 export function KitchenRow({
   kitchen,
@@ -27,7 +25,7 @@ export function KitchenRow({
   const label = kitchenLabel(kitchen.name)
 
   return (
-    <li className="flex items-center justify-between gap-3 px-4 py-3">
+    <Item role="listitem" size="sm">
       {isEditing ? (
         <KitchenNameForm
           initialValue={kitchen.name ?? ''}
@@ -38,8 +36,10 @@ export function KitchenRow({
         />
       ) : (
         <>
-          <span className="text-sm font-medium">{label}</span>
-          <div className="flex items-center gap-1">
+          <ItemContent>
+            <ItemTitle>{label}</ItemTitle>
+          </ItemContent>
+          <ItemActions>
             <Button size="sm" variant="ghost" aria-label={`Rename ${label}`} onClick={onEdit}>
               <Pencil />
             </Button>
@@ -51,9 +51,9 @@ export function KitchenRow({
             >
               <Trash2 />
             </Button>
-          </div>
+          </ItemActions>
         </>
       )}
-    </li>
+    </Item>
   )
 }

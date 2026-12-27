@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { formatDistanceToNowStrict } from 'date-fns'
 import { ChevronRight } from 'lucide-react'
 import { kitchenLabel } from '@/lib/kitchens/kitchen-label'
@@ -16,8 +16,16 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemSeparator,
+  ItemTitle,
+} from '@/components/ui/item'
 import type { Kitchen } from '@/lib/kitchens/types'
-import { LIST } from './kitchen-row'
 
 export function KitchenTrash({
   deleted,
@@ -66,42 +74,45 @@ export function KitchenTrash({
             </p>
           )}
           {deleted.length > 0 && (
-            <ul className={LIST}>
-              {deleted.map((k) => {
+            <ItemGroup variant="outline">
+              {deleted.map((k, i) => {
                 const label = kitchenLabel(k.name)
                 return (
-                  <li key={k.id} className="flex items-center justify-between gap-3 px-4 py-3">
-                    <div className="flex flex-col">
-                      <span className="text-sm font-medium">{label}</span>
-                      <span className="text-muted-foreground text-xs">
-                        deleted{' '}
-                        {k.deleted_at
-                          ? formatDistanceToNowStrict(k.deleted_at, { addSuffix: true })
-                          : ''}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-label={`Restore ${label}`}
-                        onClick={() => onRestore(k)}
-                      >
-                        Restore
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        aria-label={`Delete ${label} permanently`}
-                        onClick={() => setPendingPurge(k)}
-                      >
-                        Delete permanently
-                      </Button>
-                    </div>
-                  </li>
+                  <Fragment key={k.id}>
+                    {i > 0 && <ItemSeparator />}
+                    <Item role="listitem" size="sm">
+                      <ItemContent>
+                        <ItemTitle>{label}</ItemTitle>
+                        <ItemDescription>
+                          deleted{' '}
+                          {k.deleted_at
+                            ? formatDistanceToNowStrict(k.deleted_at, { addSuffix: true })
+                            : ''}
+                        </ItemDescription>
+                      </ItemContent>
+                      <ItemActions>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label={`Restore ${label}`}
+                          onClick={() => onRestore(k)}
+                        >
+                          Restore
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          aria-label={`Delete ${label} permanently`}
+                          onClick={() => setPendingPurge(k)}
+                        >
+                          Delete permanently
+                        </Button>
+                      </ItemActions>
+                    </Item>
+                  </Fragment>
                 )
               })}
-            </ul>
+            </ItemGroup>
           )}
         </div>
       )}

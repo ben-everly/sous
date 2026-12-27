@@ -1,6 +1,7 @@
 import { type ComponentProps } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ItemGroup } from '@/components/ui/item'
 import { KitchenRow } from './kitchen-row'
 
 afterEach(cleanup)
@@ -24,9 +25,9 @@ function renderRow(overrides: Partial<Props> = {}) {
     ...overrides,
   }
   render(
-    <ul>
+    <ItemGroup>
       <KitchenRow {...props} />
-    </ul>,
+    </ItemGroup>,
   )
   return props
 }
