@@ -1,3 +1,5 @@
+import 'client-only'
+
 import { useEffect, useRef } from 'react'
 import type { Slot } from '@/lib/plan/queries'
 

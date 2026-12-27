@@ -1,3 +1,5 @@
+import 'client-only'
+
 import { useState } from 'react'
 import { Accessibility, defaultPreset } from '@dnd-kit/dom'
 import { useLatest } from '@dnd-kit/react/hooks'

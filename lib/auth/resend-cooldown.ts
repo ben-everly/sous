@@ -1,3 +1,5 @@
+import 'client-only'
+
 // Client-side resend cooldown, keyed by email and persisted in localStorage so it spans tabs
 // (a second tab can't re-enable the button and fire a send GoTrue would throttle) and survives
 // the sent screen unmounting. This is UX only — GoTrue's max_frequency is the actual

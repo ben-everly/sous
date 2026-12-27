@@ -1,3 +1,5 @@
+import 'client-only'
+
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { prefersReducedMotion } from '@dnd-kit/dom/utilities'
 
