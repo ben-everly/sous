@@ -72,7 +72,7 @@ Clients talk to Supabase directly and RLS is the security boundary. Go server-si
 - A prefetch only seeds the cache; the browser hook stays the sole reader and mutation path.
 - Every invariant lives in Postgres: RLS for authz, `CHECK`/`FK`/`UNIQUE` and triggers for integrity, an RPC for multi-row rules. App-layer checks are UX, not security.
 - Every client-insertable table caps its rows per capped parent (user → kitchens → slots): an `after insert` trigger takes an advisory lock on the parent, then counts. Follow `internal.kitchens_enforce_owner_limit()`.
-- Keep `"use client"` on the lowest leaf that needs it, not a whole page.
+- `'use client'` goes only on modules a Server Component imports; every other client-only module starts with `import 'client-only'`. `components/ui/` stays as shadcn generates it.
 - A module touching secrets or server-only APIs (`next/headers`, `next/cache`, `createServerClient`) starts with `import 'server-only'`.
 
 ### 3.1 Client data layer
