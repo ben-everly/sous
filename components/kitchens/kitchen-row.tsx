@@ -1,4 +1,4 @@
-'use client'
+import 'client-only'
 
 import { Pencil, Trash2 } from 'lucide-react'
 import { kitchenLabel } from '@/lib/kitchens/kitchen-label'
