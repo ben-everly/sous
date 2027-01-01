@@ -75,7 +75,7 @@
     "@vitejs/plugin-react": "^5.1.4",
     "bats": "^1.13.0",
     "dependency-cruiser": "18.7.2",
-    "eslint": "^9",
+    "eslint": "^9.39.3",
     "eslint-config-next": "16.4.6",
     "eslint-config-prettier": "^10.1.8",
     "jsdom": "^28.1.0",
